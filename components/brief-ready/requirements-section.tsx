@@ -1,0 +1,107 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { RequirementCard } from "@/components/brief-ready/requirement-card";
+import { CopyButton } from "@/components/ui/copy-button";
+import { formatRequirementsSummary } from "@/lib/formatters/brief-export";
+import {
+  getRequirementCounts,
+  type RequirementItem,
+  type RequirementStatus,
+} from "@/lib/schemas/brief";
+import { cn } from "@/lib/utils/cn";
+
+type FilterValue = "all" | RequirementStatus;
+
+interface RequirementsSectionProps {
+  requirements: readonly RequirementItem[];
+}
+
+export function RequirementsSection({
+  requirements,
+}: RequirementsSectionProps) {
+  const [filter, setFilter] = useState<FilterValue>("all");
+
+  const counts = useMemo(
+    () => getRequirementCounts(requirements),
+    [requirements],
+  );
+
+  const filteredRequirements = useMemo(() => {
+    if (filter === "all") return requirements;
+    return requirements.filter((item) => item.status === filter);
+  }, [filter, requirements]);
+
+  const filters: Array<{ value: FilterValue; label: string; count: number }> = [
+    { value: "all", label: "All", count: counts.total },
+    { value: "confirmed", label: "Confirmed", count: counts.confirmed },
+    { value: "unclear", label: "Unclear", count: counts.unclear },
+    { value: "missing", label: "Missing", count: counts.missing },
+  ];
+
+  const copyPayload = useMemo(
+    () => formatRequirementsSummary(requirements),
+    [requirements],
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="group"
+          aria-label="Filter requirements by status"
+          className="inline-flex flex-wrap gap-1.5 rounded-lg border border-border bg-surface-subtle p-1"
+        >
+          {filters.map((option) => {
+            const active = filter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setFilter(option.value)}
+                aria-pressed={active}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                  active
+                    ? "bg-surface text-ink shadow-[0_1px_2px_rgba(30,29,26,0.06)]"
+                    : "text-ink-secondary hover:text-ink",
+                )}
+              >
+                <span>{option.label}</span>
+                <span className="tabular-nums text-ink-muted">
+                  {option.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <CopyButton
+          text={copyPayload}
+          label="Copy requirements"
+          copiedLabel="Requirements copied"
+          disabled={requirements.length === 0}
+        />
+      </div>
+
+      {filteredRequirements.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle/50 px-5 py-10 text-center">
+          <p className="text-sm font-medium text-ink">
+            No {filter === "all" ? "" : `${filter} `}requirements returned
+          </p>
+          <p className="mt-1 text-xs text-ink-muted">
+            {filter === "all"
+              ? "The analysis response did not include any requirement items."
+              : "Try selecting a different status filter to review other items."}
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {filteredRequirements.map((item) => (
+            <RequirementCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

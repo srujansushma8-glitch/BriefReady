@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #f7f5f0;
+  --surface: #ffffff;
+  --surface-subtle: #f1eee8;
+  --surface-inset: #ebe7df;
+
+  --border: #e4dfd6;
+  --border-strong: #d3ccc0;
+
+  --ink: #1e1d1a;
+  --ink-secondary: #534f47;
+  --ink-muted: #69645b;
+
+  --accent: #23423a;
+  --accent-hover: #1b342e;
+  --accent-soft: #e9f0ed;
+  --accent-border: #c2d4cc;
+
+  --confirmed-ink: #1f4f3c;
+  --confirmed-bg: #edf4f0;
+  --confirmed-border: #c3d9cd;
+
+  --unclear-ink: #7d5110;
+  --unclear-bg: #fbf3e4;
+  --unclear-border: #e6cfa4;
+
+  --missing-ink: #843129;
+  --missing-bg: #faecea;
+  --missing-border: #e4beb9;
+
+  --shadow-card: 0 1px 2px rgba(30, 29, 26, 0.04),
+    0 1px 1px rgba(30, 29, 26, 0.02);
+  --shadow-elevated: 0 10px 28px -12px rgba(30, 29, 26, 0.1),
+    0 2px 6px rgba(30, 29, 26, 0.04);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-inset: var(--surface-inset);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+
+  --color-confirmed-ink: var(--confirmed-ink);
+  --color-confirmed-bg: var(--confirmed-bg);
+  --color-confirmed-border: var(--confirmed-border);
+
+  --color-unclear-ink: var(--unclear-ink);
+  --color-unclear-bg: var(--unclear-bg);
+  --color-unclear-border: var(--unclear-border);
+
+  --color-missing-ink: var(--missing-ink);
+  --color-missing-bg: var(--missing-bg);
+  --color-missing-border: var(--missing-border);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, Cambria, serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-elevated: var(--shadow-elevated);
+}
+
+@layer base {
+  html {
+    background-color: var(--canvas);
+    color: var(--ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+}
+
+.paper-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
