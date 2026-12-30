@@ -16,14 +16,23 @@ const PRIORITY_META: Record<
   low: { label: "Low priority", tone: "neutral", order: 2 },
 };
 
-type PriorityFilter = "all" | PriorityLevel;
+export type QuestionPriorityFilter = "all" | PriorityLevel;
 
 interface QuestionsPanelProps {
   questions: readonly ClientQuestion[];
+  activeFilter?: QuestionPriorityFilter;
+  onFilterChange?: (filter: QuestionPriorityFilter) => void;
 }
 
-export function QuestionsPanel({ questions }: QuestionsPanelProps) {
-  const [filter, setFilter] = useState<PriorityFilter>("all");
+export function QuestionsPanel({
+  questions,
+  activeFilter,
+  onFilterChange,
+}: QuestionsPanelProps) {
+  const [internalFilter, setInternalFilter] =
+    useState<QuestionPriorityFilter>("all");
+  const filter = activeFilter ?? internalFilter;
+  const setFilter = onFilterChange ?? setInternalFilter;
 
   const sortedQuestions = useMemo(
     () =>
@@ -67,7 +76,7 @@ export function QuestionsPanel({ questions }: QuestionsPanelProps) {
   }
 
   const filterOptions: Array<{
-    value: PriorityFilter;
+    value: QuestionPriorityFilter;
     label: string;
     count: number;
   }> = [

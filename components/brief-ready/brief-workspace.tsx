@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisResults } from "@/components/brief-ready/analysis-results-view";
+import { ConfirmActionDialog } from "@/components/brief-ready/confirm-action-dialog";
 import { EmptyState } from "@/components/brief-ready/empty-state";
 import { ErrorState } from "@/components/brief-ready/error-state";
 import { LoadingState } from "@/components/brief-ready/loading-state";
@@ -32,7 +33,13 @@ type WorkspaceState =
       status: "success";
       data: BriefAnalysis;
       originalRequest: string;
+      analysisVersion: number;
     };
+
+type PendingConfirmation =
+  | { kind: "clear" }
+  | { kind: "reanalyse"; submittedText: string }
+  | null;
 
 export function BriefWorkspace() {
   const [clientRequest, setClientRequest] = useState("");
@@ -52,8 +59,12 @@ export function BriefWorkspace() {
   const [requestPanelMode, setRequestPanelMode] =
     useState<RequestPanelMode>("edit");
   const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmation>(null);
+  const [announcement, setAnnouncement] = useState("");
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const analysisVersionRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -61,14 +72,53 @@ export function BriefWorkspace() {
     };
   }, []);
 
-  function handleRequestChange(nextValue: string) {
-    setClientRequest(nextValue);
-    if (validationError) {
-      setValidationError(null);
-    }
-  }
+  const hasAnalysis = workspaceState.status === "success";
 
-  function handleClear() {
+  const isStale =
+    workspaceState.status === "success" &&
+    clientRequest.trim() !== workspaceState.originalRequest.trim();
+
+  const unsavedImpactItems = useMemo(() => {
+    if (workspaceState.status !== "success" || !editedBrief) {
+      return [];
+    }
+
+    const items: string[] = [];
+    const briefKeys = Object.keys(
+      workspaceState.data.projectBrief,
+    ) as Array<keyof EditableProjectBrief>;
+    const editedFieldCount = briefKeys.filter(
+      (key) => editedBrief[key] !== workspaceState.data.projectBrief[key],
+    ).length;
+
+    if (editedFieldCount > 0) {
+      items.push(
+        `${editedFieldCount} edited project brief ${editedFieldCount === 1 ? "field" : "fields"}`,
+      );
+    }
+
+    const checkedCount = checkedDeliverableIds.size;
+    if (checkedCount > 0) {
+      items.push(
+        `${checkedCount} checked ${checkedCount === 1 ? "deliverable" : "deliverables"}`,
+      );
+    }
+
+    const noteCount = Object.values(decisionNotes).filter(
+      (note) => note.trim().length > 0,
+    ).length;
+    if (noteCount > 0) {
+      items.push(
+        `${noteCount} decision ${noteCount === 1 ? "note" : "notes"}`,
+      );
+    }
+
+    return items;
+  }, [workspaceState, editedBrief, checkedDeliverableIds, decisionNotes]);
+
+  const hasUnsavedChanges = unsavedImpactItems.length > 0;
+
+  function performClear() {
     abortControllerRef.current?.abort();
     setClientRequest("");
     setValidationError(null);
@@ -77,34 +127,50 @@ export function BriefWorkspace() {
     setDecisionNotes({});
     setHighlightedQuote(null);
     setRequestPanelMode("edit");
+    setPendingConfirmation(null);
     setWorkspaceState({ status: "idle" });
+    setAnnouncement("Client request and analysis cleared.");
+  }
+
+  function handleClear() {
+    if (hasUnsavedChanges) {
+      setPendingConfirmation({ kind: "clear" });
+      return;
+    }
+    performClear();
+  }
+
+  function handleRequestChange(nextValue: string) {
+    setClientRequest(nextValue);
+    if (validationError) {
+      setValidationError(null);
+    }
+  }
+
+  function handleRestoreOriginalRequest() {
+    if (workspaceState.status !== "success") return;
+    setClientRequest(workspaceState.originalRequest);
+    setValidationError(null);
+    setAnnouncement("Restored the analysed client request.");
   }
 
   function handleCancelAnalysis() {
     abortControllerRef.current?.abort();
     setWorkspaceState({ status: "idle" });
+    setAnnouncement("Analysis cancelled.");
   }
 
-  async function handleAnalyse() {
-    const validation = analyseRequestSchema.safeParse({ clientRequest });
-
-    if (!validation.success) {
-      const firstIssue = validation.error.issues[0];
-      setValidationError(
-        firstIssue?.message ?? "Please enter a valid client project request.",
-      );
-      return;
-    }
-
+  async function executeAnalysis(submittedText: string) {
     setValidationError(null);
     setHighlightedQuote(null);
+    setPendingConfirmation(null);
     abortControllerRef.current?.abort();
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const submittedText = validation.data.clientRequest;
     setWorkspaceState({ status: "loading" });
+    setAnnouncement("Analysing client request.");
 
     const result = await analyseBriefRequest(submittedText, controller.signal);
 
@@ -122,9 +188,11 @@ export function BriefWorkspace() {
         details: result.details,
         httpStatus: result.status,
       });
+      setAnnouncement(`Analysis failed: ${result.message}`);
       return;
     }
 
+    analysisVersionRef.current += 1;
     setEditedBrief(result.data.projectBrief);
     setCheckedDeliverableIds(new Set());
     setDecisionNotes({});
@@ -133,7 +201,41 @@ export function BriefWorkspace() {
       status: "success",
       data: result.data,
       originalRequest: submittedText,
+      analysisVersion: analysisVersionRef.current,
     });
+    setAnnouncement(
+      `Analysis complete. ${result.data.requirements.length} requirements and ${result.data.clientQuestions.length} client questions ready.`,
+    );
+  }
+
+  function handleAnalyse() {
+    const validation = analyseRequestSchema.safeParse({ clientRequest });
+
+    if (!validation.success) {
+      const firstIssue = validation.error.issues[0];
+      setValidationError(
+        firstIssue?.message ?? "Please enter a valid client project request.",
+      );
+      return;
+    }
+
+    const submittedText = validation.data.clientRequest;
+
+    if (hasUnsavedChanges) {
+      setPendingConfirmation({ kind: "reanalyse", submittedText });
+      return;
+    }
+
+    void executeAnalysis(submittedText);
+  }
+
+  function handleConfirmPending() {
+    if (!pendingConfirmation) return;
+    if (pendingConfirmation.kind === "clear") {
+      performClear();
+      return;
+    }
+    void executeAnalysis(pendingConfirmation.submittedText);
   }
 
   function handleToggleDeliverable(id: string) {
@@ -166,6 +268,7 @@ export function BriefWorkspace() {
   function handleBriefReset() {
     if (workspaceState.status === "success") {
       setEditedBrief(workspaceState.data.projectBrief);
+      setAnnouncement("Project brief reset to the generated draft.");
     }
   }
 
@@ -178,11 +281,13 @@ export function BriefWorkspace() {
     }
   }
 
-  const hasAnalysis = workspaceState.status === "success";
-
   return (
     <div>
-      <WorkflowSteps status={workspaceState.status} />
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+
+      <WorkflowSteps status={workspaceState.status} isStale={isStale} />
 
       <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="lg:sticky lg:top-24 lg:col-span-5">
@@ -191,9 +296,15 @@ export function BriefWorkspace() {
             onChange={handleRequestChange}
             onSubmit={handleAnalyse}
             onClear={handleClear}
+            onRestoreOriginal={
+              workspaceState.status === "success"
+                ? handleRestoreOriginalRequest
+                : undefined
+            }
             isLoading={workspaceState.status === "loading"}
             validationError={validationError}
             hasAnalysis={hasAnalysis}
+            isStale={isStale}
             submittedRequest={
               workspaceState.status === "success"
                 ? workspaceState.originalRequest
@@ -226,8 +337,12 @@ export function BriefWorkspace() {
 
           {workspaceState.status === "success" && editedBrief && (
             <AnalysisResults
+              key={workspaceState.analysisVersion}
               analysis={workspaceState.data}
               originalRequest={workspaceState.originalRequest}
+              isStale={isStale}
+              onReanalyse={handleAnalyse}
+              onRestoreOriginalRequest={handleRestoreOriginalRequest}
               editedBrief={editedBrief}
               onBriefChange={setEditedBrief}
               onBriefReset={handleBriefReset}
@@ -241,6 +356,28 @@ export function BriefWorkspace() {
           )}
         </div>
       </div>
+
+      <ConfirmActionDialog
+        open={pendingConfirmation !== null}
+        title={
+          pendingConfirmation?.kind === "clear"
+            ? "Clear request and discard your edits?"
+            : "Re-analyse and replace your review?"
+        }
+        description={
+          pendingConfirmation?.kind === "clear"
+            ? "Clearing resets the workspace and removes the edits you made after the last analysis."
+            : "Running a fresh analysis replaces the current results, brief edits, checklist progress, and decision notes."
+        }
+        impactItems={unsavedImpactItems}
+        confirmLabel={
+          pendingConfirmation?.kind === "clear"
+            ? "Discard & clear"
+            : "Discard & re-analyse"
+        }
+        onConfirm={handleConfirmPending}
+        onCancel={() => setPendingConfirmation(null)}
+      />
     </div>
   );
 }

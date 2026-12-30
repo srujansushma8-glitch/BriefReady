@@ -1,36 +1,41 @@
-import { Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 type WorkflowStatus = "idle" | "loading" | "error" | "success";
 
 interface WorkflowStepsProps {
   status: WorkflowStatus;
+  isStale?: boolean;
 }
 
-export function WorkflowSteps({ status }: WorkflowStepsProps) {
+export function WorkflowSteps({ status, isStale = false }: WorkflowStepsProps) {
   const steps = [
     {
       number: "01",
-      label: "Paste request",
+      label: isStale ? "Request edited" : "Paste request",
       state:
-        status === "idle" || status === "error"
-          ? "active"
+        status === "idle" || status === "error" || isStale
+          ? isStale
+            ? "stale"
+            : "active"
           : "complete",
     },
     {
       number: "02",
-      label: "Inspect evidence",
+      label: isStale ? "Re-analyse needed" : "Inspect evidence",
       state:
         status === "loading"
           ? "active"
-          : status === "success"
+          : status === "success" && !isStale
             ? "complete"
-            : "upcoming",
+            : isStale
+              ? "stale"
+              : "upcoming",
     },
     {
       number: "03",
       label: "Edit & copy brief",
-      state: status === "success" ? "active" : "upcoming",
+      state: status === "success" && !isStale ? "active" : "upcoming",
     },
   ] as const;
 
@@ -46,6 +51,8 @@ export function WorkflowSteps({ status }: WorkflowStepsProps) {
                   "border-accent bg-accent text-[#f7f5f0]",
                 step.state === "active" &&
                   "border-accent bg-accent-soft text-accent",
+                step.state === "stale" &&
+                  "border-unclear-border bg-unclear-bg text-unclear-ink",
                 step.state === "upcoming" &&
                   "border-border bg-surface-subtle text-ink-muted",
               )}
@@ -53,6 +60,8 @@ export function WorkflowSteps({ status }: WorkflowStepsProps) {
             >
               {step.state === "complete" ? (
                 <Check className="h-3 w-3" strokeWidth={2.5} />
+              ) : step.state === "stale" ? (
+                <AlertTriangle className="h-3 w-3" strokeWidth={2.2} />
               ) : (
                 step.number
               )}
@@ -60,13 +69,17 @@ export function WorkflowSteps({ status }: WorkflowStepsProps) {
             <span
               className={cn(
                 "font-medium",
-                step.state === "active"
-                  ? "text-ink"
-                  : step.state === "complete"
-                    ? "text-ink-secondary"
-                    : "text-ink-muted",
+                step.state === "active" && "text-ink",
+                step.state === "stale" && "text-unclear-ink",
+                step.state === "complete" && "text-ink-secondary",
+                step.state === "upcoming" && "text-ink-muted",
               )}
-              aria-current={step.state === "active" ? "step" : undefined}
+              aria-current={
+                step.state === "active" ||
+                (isStale && step.number === "02")
+                  ? "step"
+                  : undefined
+              }
             >
               {step.label}
             </span>

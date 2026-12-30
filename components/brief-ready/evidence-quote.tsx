@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, LocateFixed, Quote } from "lucide-react";
+import { AlertCircle, Check, Copy, LocateFixed, Quote } from "lucide-react";
 import type { RequirementStatus } from "@/lib/schemas/brief";
 import { writeToClipboard } from "@/lib/utils/clipboard";
 import { cn } from "@/lib/utils/cn";
@@ -42,7 +42,9 @@ export function EvidenceQuote({
   compact = false,
   className,
 }: EvidenceQuoteProps) {
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -56,10 +58,10 @@ export function EvidenceQuote({
   async function handleCopyQuote() {
     if (!quote) return;
     const ok = await writeToClipboard(`"${quote}"`);
-    setCopied(ok);
+    setCopyStatus(ok ? "copied" : "failed");
 
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopied(false), 1800);
+    timerRef.current = setTimeout(() => setCopyStatus("idle"), 2000);
   }
 
   return (
@@ -72,7 +74,7 @@ export function EvidenceQuote({
       )}
     >
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-muted">
+        <span className="inline-flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-muted">
           <Quote className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>Client evidence</span>
           {quote && originalRequest && (
@@ -105,16 +107,24 @@ export function EvidenceQuote({
             <button
               type="button"
               onClick={handleCopyQuote}
-              aria-label={copied ? "Quote copied" : "Copy client quote"}
+              aria-label={`Copy client quote: ${quote.slice(0, 60)}${quote.length > 60 ? "…" : ""}`}
               className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
-              {copied ? (
+              {copyStatus === "copied" ? (
                 <>
                   <Check
                     className="h-3 w-3 text-confirmed-ink"
                     aria-hidden="true"
                   />
                   <span className="text-confirmed-ink">Copied</span>
+                </>
+              ) : copyStatus === "failed" ? (
+                <>
+                  <AlertCircle
+                    className="h-3 w-3 text-missing-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="text-missing-ink">Failed</span>
                 </>
               ) : (
                 <>
@@ -123,6 +133,13 @@ export function EvidenceQuote({
                 </>
               )}
             </button>
+            <span className="sr-only" role="status" aria-live="polite">
+              {copyStatus === "copied"
+                ? "Client quote copied to clipboard."
+                : copyStatus === "failed"
+                  ? "Failed to copy client quote."
+                  : ""}
+            </span>
           </div>
         )}
       </div>

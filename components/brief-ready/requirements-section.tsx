@@ -17,7 +17,7 @@ import {
 } from "@/lib/schemas/brief";
 import { cn } from "@/lib/utils/cn";
 
-type FilterValue = "all" | RequirementStatus;
+export type RequirementFilterValue = "all" | RequirementStatus;
 
 const GROUP_ORDER: readonly RequirementStatus[] = [
   "confirmed",
@@ -27,16 +27,23 @@ const GROUP_ORDER: readonly RequirementStatus[] = [
 
 interface RequirementsSectionProps {
   requirements: readonly RequirementItem[];
+  activeFilter?: RequirementFilterValue;
+  onFilterChange?: (filter: RequirementFilterValue) => void;
   originalRequest?: string;
   onLocateQuote?: (quote: string) => void;
 }
 
 export function RequirementsSection({
   requirements,
+  activeFilter,
+  onFilterChange,
   originalRequest,
   onLocateQuote,
 }: RequirementsSectionProps) {
-  const [filter, setFilter] = useState<FilterValue>("all");
+  const [internalFilter, setInternalFilter] =
+    useState<RequirementFilterValue>("all");
+  const filter = activeFilter ?? internalFilter;
+  const setFilter = onFilterChange ?? setInternalFilter;
 
   const counts = useMemo(
     () => getRequirementCounts(requirements),
@@ -55,7 +62,11 @@ export function RequirementsSection({
     return map;
   }, [requirements]);
 
-  const filters: Array<{ value: FilterValue; label: string; count: number }> = [
+  const filters: Array<{
+    value: RequirementFilterValue;
+    label: string;
+    count: number;
+  }> = [
     { value: "all", label: "All", count: counts.total },
     { value: "confirmed", label: "Confirmed", count: counts.confirmed },
     { value: "unclear", label: "Unclear", count: counts.unclear },

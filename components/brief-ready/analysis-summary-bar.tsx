@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import { CopyActions } from "@/components/brief-ready/copy-actions";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -9,10 +10,14 @@ interface AnalysisSummaryBarProps {
   projectTitle: string;
   isTitleEdited?: boolean;
   hasAnyBriefEdits?: boolean;
+  isStale?: boolean;
   requirements: readonly RequirementItem[];
   deliverablesCount: number;
   questionsCount: number;
   briefCopyText: string;
+  briefCopyLabel: string;
+  briefCopiedLabel: string;
+  briefCopyDescription: string;
   fullPackageCopyText: string;
   questionsCopyText: string;
 }
@@ -21,10 +26,14 @@ export function AnalysisSummaryBar({
   projectTitle,
   isTitleEdited = false,
   hasAnyBriefEdits = false,
+  isStale = false,
   requirements,
   deliverablesCount,
   questionsCount,
   briefCopyText,
+  briefCopyLabel,
+  briefCopiedLabel,
+  briefCopyDescription,
   fullPackageCopyText,
   questionsCopyText,
 }: AnalysisSummaryBarProps) {
@@ -71,8 +80,14 @@ export function AnalysisSummaryBar({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
-              Analysis ready
+              {isStale ? "Previous analysis" : "Analysis ready"}
             </p>
+            {isStale && (
+              <Badge tone="unclear" className="px-2 py-0 text-[10px]">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                Outdated — re-analyse
+              </Badge>
+            )}
             {(isTitleEdited || hasAnyBriefEdits) && (
               <Badge tone="accent" className="px-2 py-0 text-[10px]">
                 Brief edited
@@ -86,13 +101,16 @@ export function AnalysisSummaryBar({
 
         <CopyActions
           briefText={briefCopyText}
+          briefLabel={briefCopyLabel}
+          briefCopiedLabel={briefCopiedLabel}
+          briefTitle={briefCopyDescription}
           fullPackageText={fullPackageCopyText}
           questionsText={questionsCopyText}
           questionsCount={questionsCount}
         />
       </div>
 
-      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {metrics.map((metric) => (
           <div
             key={metric.label}
@@ -138,7 +156,7 @@ export function AnalysisSummaryBar({
           </div>
           <p className="text-[11px] text-ink-muted">
             {counts.confirmed} of {counts.total} requirements explicitly
-            confirmed in the client request.
+            confirmed in the analysed client request.
           </p>
         </div>
       )}

@@ -5,6 +5,9 @@ import { cn } from "@/lib/utils/cn";
 
 interface CopyActionsProps {
   briefText: string;
+  briefLabel: string;
+  briefCopiedLabel: string;
+  briefTitle: string;
   fullPackageText: string;
   questionsText: string;
   questionsCount: number;
@@ -13,6 +16,9 @@ interface CopyActionsProps {
 
 export function CopyActions({
   briefText,
+  briefLabel,
+  briefCopiedLabel,
+  briefTitle,
   fullPackageText,
   questionsText,
   questionsCount,
@@ -26,8 +32,9 @@ export function CopyActions({
     >
       <CopyButton
         text={briefText}
-        label="Copy brief"
-        copiedLabel="Brief copied"
+        label={briefLabel}
+        copiedLabel={briefCopiedLabel}
+        title={briefTitle}
         variant="primary"
         size="sm"
       />
@@ -35,6 +42,7 @@ export function CopyActions({
         text={questionsText}
         label="Copy questions"
         copiedLabel="Questions copied"
+        title="Copies all client follow-up questions ordered by priority"
         variant="secondary"
         size="sm"
         disabled={questionsCount === 0}
@@ -43,6 +51,7 @@ export function CopyActions({
         text={fullPackageText}
         label="Copy full report"
         copiedLabel="Full report copied"
+        title="Copies the brief, deliverables checklist, requirements with quotes, decisions, and questions"
         variant="ghost"
         size="sm"
       />
