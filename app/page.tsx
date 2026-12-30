@@ -7,7 +7,10 @@ export default function HomePage() {
     <div className="flex min-h-full flex-1 flex-col">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-10 sm:px-6 sm:pt-12 lg:px-8">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-8 sm:px-6 sm:pt-12 lg:px-8"
+      >
         <section className="mb-8 max-w-2xl sm:mb-10">
           <p className="text-xs font-semibold uppercase tracking-[0.1em] text-accent">
             Pre-kickoff clarity

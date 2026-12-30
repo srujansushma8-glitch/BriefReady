@@ -1,4 +1,5 @@
-import { CopyButton } from "@/components/ui/copy-button";
+import { CopyActions } from "@/components/brief-ready/copy-actions";
+import { Badge } from "@/components/ui/badge";
 import {
   getRequirementCounts,
   type RequirementItem,
@@ -6,19 +7,25 @@ import {
 
 interface AnalysisSummaryBarProps {
   projectTitle: string;
+  isTitleEdited?: boolean;
+  hasAnyBriefEdits?: boolean;
   requirements: readonly RequirementItem[];
   deliverablesCount: number;
   questionsCount: number;
   briefCopyText: string;
+  fullPackageCopyText: string;
   questionsCopyText: string;
 }
 
 export function AnalysisSummaryBar({
   projectTitle,
+  isTitleEdited = false,
+  hasAnyBriefEdits = false,
   requirements,
   deliverablesCount,
   questionsCount,
   briefCopyText,
+  fullPackageCopyText,
   questionsCopyText,
 }: AnalysisSummaryBarProps) {
   const counts = getRequirementCounts(requirements);
@@ -51,35 +58,38 @@ export function AnalysisSummaryBar({
     },
   ];
 
+  const confirmedPct =
+    counts.total > 0 ? (counts.confirmed / counts.total) * 100 : 0;
+  const unclearPct =
+    counts.total > 0 ? (counts.unclear / counts.total) * 100 : 0;
+  const missingPct =
+    counts.total > 0 ? (counts.missing / counts.total) * 100 : 0;
+
   return (
     <div className="space-y-4 border-b border-border pb-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
-            Analysis ready
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+              Analysis ready
+            </p>
+            {(isTitleEdited || hasAnyBriefEdits) && (
+              <Badge tone="accent" className="px-2 py-0 text-[10px]">
+                Brief edited
+              </Badge>
+            )}
+          </div>
           <h2 className="mt-1 font-serif text-2xl font-medium tracking-[-0.02em] text-ink">
             {projectTitle || "Untitled Project Brief"}
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton
-            text={briefCopyText}
-            label="Copy brief"
-            copiedLabel="Brief copied"
-            variant="primary"
-            size="sm"
-          />
-          <CopyButton
-            text={questionsCopyText}
-            label="Copy questions"
-            copiedLabel="Questions copied"
-            variant="secondary"
-            size="sm"
-            disabled={questionsCount === 0}
-          />
-        </div>
+        <CopyActions
+          briefText={briefCopyText}
+          fullPackageText={fullPackageCopyText}
+          questionsText={questionsCopyText}
+          questionsCount={questionsCount}
+        />
       </div>
 
       <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
@@ -99,6 +109,39 @@ export function AnalysisSummaryBar({
           </div>
         ))}
       </dl>
+
+      {counts.total > 0 && (
+        <div className="space-y-1">
+          <div
+            className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-inset"
+            aria-label={`Requirement breakdown: ${counts.confirmed} confirmed, ${counts.unclear} unclear, ${counts.missing} missing`}
+            role="img"
+          >
+            {confirmedPct > 0 && (
+              <div
+                className="h-full bg-confirmed-ink/80 transition-all duration-300"
+                style={{ width: `${confirmedPct}%` }}
+              />
+            )}
+            {unclearPct > 0 && (
+              <div
+                className="h-full bg-unclear-ink/80 transition-all duration-300"
+                style={{ width: `${unclearPct}%` }}
+              />
+            )}
+            {missingPct > 0 && (
+              <div
+                className="h-full bg-missing-ink/80 transition-all duration-300"
+                style={{ width: `${missingPct}%` }}
+              />
+            )}
+          </div>
+          <p className="text-[11px] text-ink-muted">
+            {counts.confirmed} of {counts.total} requirements explicitly
+            confirmed in the client request.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

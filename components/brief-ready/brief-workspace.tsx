@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnalysisResultsView } from "@/components/brief-ready/analysis-results-view";
+import { AnalysisResults } from "@/components/brief-ready/analysis-results-view";
+import { EmptyState } from "@/components/brief-ready/empty-state";
+import { ErrorState } from "@/components/brief-ready/error-state";
+import { LoadingState } from "@/components/brief-ready/loading-state";
 import {
-  EmptyResultsState,
-  ErrorResultsState,
-  LoadingResultsState,
-} from "@/components/brief-ready/analysis-states";
-import { RequestInputPanel } from "@/components/brief-ready/request-input-panel";
+  RequestInput,
+  type RequestPanelMode,
+} from "@/components/brief-ready/request-input-panel";
+import { WorkflowSteps } from "@/components/brief-ready/workflow-steps";
 import { analyseBriefRequest } from "@/lib/api/analyse-brief";
 import {
   analyseRequestSchema,
@@ -29,6 +31,7 @@ type WorkspaceState =
   | {
       status: "success";
       data: BriefAnalysis;
+      originalRequest: string;
     };
 
 export function BriefWorkspace() {
@@ -43,6 +46,12 @@ export function BriefWorkspace() {
   const [checkedDeliverableIds, setCheckedDeliverableIds] = useState<
     Set<string>
   >(() => new Set());
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>(
+    {},
+  );
+  const [requestPanelMode, setRequestPanelMode] =
+    useState<RequestPanelMode>("edit");
+  const [highlightedQuote, setHighlightedQuote] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -65,6 +74,14 @@ export function BriefWorkspace() {
     setValidationError(null);
     setEditedBrief(null);
     setCheckedDeliverableIds(new Set());
+    setDecisionNotes({});
+    setHighlightedQuote(null);
+    setRequestPanelMode("edit");
+    setWorkspaceState({ status: "idle" });
+  }
+
+  function handleCancelAnalysis() {
+    abortControllerRef.current?.abort();
     setWorkspaceState({ status: "idle" });
   }
 
@@ -80,17 +97,16 @@ export function BriefWorkspace() {
     }
 
     setValidationError(null);
+    setHighlightedQuote(null);
     abortControllerRef.current?.abort();
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    const submittedText = validation.data.clientRequest;
     setWorkspaceState({ status: "loading" });
 
-    const result = await analyseBriefRequest(
-      validation.data.clientRequest,
-      controller.signal,
-    );
+    const result = await analyseBriefRequest(submittedText, controller.signal);
 
     if (controller.signal.aborted) {
       return;
@@ -109,22 +125,40 @@ export function BriefWorkspace() {
 
     setEditedBrief(result.data.projectBrief);
     setCheckedDeliverableIds(new Set());
+    setDecisionNotes({});
+    setRequestPanelMode("source");
     setWorkspaceState({
       status: "success",
       data: result.data,
+      originalRequest: submittedText,
     });
   }
 
   function handleToggleDeliverable(id: string) {
     setCheckedDeliverableIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
+  }
+
+  function handleSetAllDeliverables(checked: boolean) {
+    if (workspaceState.status !== "success") return;
+    if (!checked) {
+      setCheckedDeliverableIds(new Set());
+      return;
+    }
+    setCheckedDeliverableIds(
+      new Set(workspaceState.data.deliverables.map((item) => item.id)),
+    );
+  }
+
+  function handleDecisionNoteChange(id: string, note: string) {
+    setDecisionNotes((prev) => ({
+      ...prev,
+      [id]: note,
+    }));
   }
 
   function handleBriefReset() {
@@ -133,45 +167,77 @@ export function BriefWorkspace() {
     }
   }
 
+  function handleLocateQuote(quote: string) {
+    setRequestPanelMode("source");
+    setHighlightedQuote(quote);
+    const panel = document.getElementById("client-request-panel");
+    if (panel && window.innerWidth < 1024) {
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  const hasAnalysis = workspaceState.status === "success";
+
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-8">
-      <div className="lg:sticky lg:top-24 lg:col-span-5">
-        <RequestInputPanel
-          value={clientRequest}
-          onChange={handleRequestChange}
-          onSubmit={handleAnalyse}
-          onClear={handleClear}
-          isLoading={workspaceState.status === "loading"}
-          validationError={validationError}
-        />
-      </div>
+    <div>
+      <WorkflowSteps status={workspaceState.status} />
 
-      <div className="lg:col-span-7">
-        {workspaceState.status === "idle" && <EmptyResultsState />}
-
-        {workspaceState.status === "loading" && <LoadingResultsState />}
-
-        {workspaceState.status === "error" && (
-          <ErrorResultsState
-            code={workspaceState.code}
-            message={workspaceState.message}
-            details={workspaceState.details}
-            status={workspaceState.httpStatus}
-            onRetry={handleAnalyse}
-            onDismiss={() => setWorkspaceState({ status: "idle" })}
+      <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="lg:sticky lg:top-24 lg:col-span-5">
+          <RequestInput
+            value={clientRequest}
+            onChange={handleRequestChange}
+            onSubmit={handleAnalyse}
+            onClear={handleClear}
+            isLoading={workspaceState.status === "loading"}
+            validationError={validationError}
+            hasAnalysis={hasAnalysis}
+            submittedRequest={
+              workspaceState.status === "success"
+                ? workspaceState.originalRequest
+                : ""
+            }
+            mode={requestPanelMode}
+            onModeChange={setRequestPanelMode}
+            highlightedQuote={highlightedQuote}
+            onClearHighlight={() => setHighlightedQuote(null)}
           />
-        )}
+        </div>
 
-        {workspaceState.status === "success" && editedBrief && (
-          <AnalysisResultsView
-            analysis={workspaceState.data}
-            editedBrief={editedBrief}
-            onBriefChange={setEditedBrief}
-            onBriefReset={handleBriefReset}
-            checkedDeliverableIds={checkedDeliverableIds}
-            onToggleDeliverable={handleToggleDeliverable}
-          />
-        )}
+        <div className="min-w-0 lg:col-span-7">
+          {workspaceState.status === "idle" && <EmptyState />}
+
+          {workspaceState.status === "loading" && (
+            <LoadingState onCancel={handleCancelAnalysis} />
+          )}
+
+          {workspaceState.status === "error" && (
+            <ErrorState
+              code={workspaceState.code}
+              message={workspaceState.message}
+              details={workspaceState.details}
+              status={workspaceState.httpStatus}
+              onRetry={handleAnalyse}
+              onDismiss={() => setWorkspaceState({ status: "idle" })}
+            />
+          )}
+
+          {workspaceState.status === "success" && editedBrief && (
+            <AnalysisResults
+              analysis={workspaceState.data}
+              originalRequest={workspaceState.originalRequest}
+              editedBrief={editedBrief}
+              onBriefChange={setEditedBrief}
+              onBriefReset={handleBriefReset}
+              checkedDeliverableIds={checkedDeliverableIds}
+              onToggleDeliverable={handleToggleDeliverable}
+              onSetAllDeliverables={handleSetAllDeliverables}
+              decisionNotes={decisionNotes}
+              onDecisionNoteChange={handleDecisionNoteChange}
+              onLocateQuote={handleLocateQuote}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
