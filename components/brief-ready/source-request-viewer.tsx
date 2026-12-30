@@ -78,13 +78,23 @@ export function SourceRequestViewer({
     }
   }, [highlightedQuote]);
 
+  const highlightAnnouncement = highlightedQuote
+    ? matchCount > 0
+      ? `Highlighted ${matchCount} matching ${matchCount === 1 ? "passage" : "passages"} in the original client request.`
+      : "No exact match found for that quote in the original client request."
+    : "";
+
   return (
-    <div className="space-y-3">
+    <div
+      role="region"
+      aria-label="Original analysed client request"
+      className="space-y-3"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <FileText className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
           <span className="text-xs font-medium text-ink-secondary">
-            Submitted client text
+            Analysed client text
           </span>
           <Badge tone="neutral">Read-only evidence</Badge>
         </div>
@@ -94,6 +104,7 @@ export function SourceRequestViewer({
             variant="ghost"
             size="sm"
             onClick={onClearHighlight}
+            aria-label={`Clear highlight${matchCount > 0 ? ` (${matchCount} matches)` : ""}`}
             className="h-7 px-2 text-xs text-ink-muted hover:text-ink"
           >
             <X className="h-3 w-3" aria-hidden="true" />
@@ -104,6 +115,10 @@ export function SourceRequestViewer({
         )}
       </div>
 
+      <p className="sr-only" role="status" aria-live="polite">
+        {highlightAnnouncement}
+      </p>
+
       {highlightedQuote && matchCount === 0 && (
         <p className="rounded-lg border border-unclear-border bg-unclear-bg px-3 py-2 text-xs text-unclear-ink">
           No exact substring match found for that quote in the submitted text.
@@ -112,7 +127,9 @@ export function SourceRequestViewer({
 
       <div
         ref={containerRef}
-        className="max-h-[460px] overflow-y-auto rounded-xl border border-border bg-canvas/75 px-4 py-3.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-ink"
+        tabIndex={0}
+        aria-label="Submitted client request text"
+        className="max-h-[460px] overflow-y-auto rounded-xl border border-border bg-canvas/75 px-4 py-3.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
       >
         {nodes}
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Eye, PenLine, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Eye, PenLine, RotateCcw, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -19,6 +19,10 @@ interface ProjectBriefEditorProps {
   onReset: () => void;
   deliverables: readonly DeliverableItem[];
   checkedDeliverableIds: ReadonlySet<string>;
+  briefCopyText?: string;
+  briefCopyLabel?: string;
+  briefCopiedLabel?: string;
+  briefCopyDescription?: string;
 }
 
 interface BriefFieldConfig {
@@ -94,11 +98,24 @@ export function BriefEditor({
   onReset,
   deliverables,
   checkedDeliverableIds,
+  briefCopyText,
+  briefCopyLabel,
+  briefCopiedLabel,
+  briefCopyDescription,
 }: ProjectBriefEditorProps) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [expandedOriginals, setExpandedOriginals] = useState<
     ReadonlySet<keyof EditableProjectBrief>
   >(() => new Set());
+  const [resetSnapshot, setResetSnapshot] =
+    useState<EditableProjectBrief | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const editedCount = useMemo(
     () =>
@@ -110,7 +127,7 @@ export function BriefEditor({
 
   const hasEdits = editedCount > 0;
 
-  const markdown = useMemo(
+  const fallbackMarkdown = useMemo(
     () =>
       formatBriefAsMarkdown(
         brief,
@@ -121,7 +138,25 @@ export function BriefEditor({
     [brief, deliverables, checkedDeliverableIds, originalBrief],
   );
 
+  const includesDeliverables = deliverables.length > 0;
+  const copyText = briefCopyText ?? fallbackMarkdown;
+  const copyLabel =
+    briefCopyLabel ??
+    (includesDeliverables ? "Copy brief & checklist" : "Copy brief");
+  const copiedLabel =
+    briefCopiedLabel ??
+    (includesDeliverables ? "Brief & checklist copied" : "Brief copied");
+  const copyDescription =
+    briefCopyDescription ??
+    (includesDeliverables
+      ? "Copies the edited project brief and deliverables checklist as Markdown"
+      : "Copies the edited project brief as Markdown");
+
   function updateField(key: keyof EditableProjectBrief, value: string) {
+    if (resetSnapshot) {
+      setResetSnapshot(null);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    }
     onChange({
       ...brief,
       [key]: value,
@@ -138,6 +173,23 @@ export function BriefEditor({
       next.delete(key);
       return next;
     });
+  }
+
+  function handleResetAll() {
+    setResetSnapshot(brief);
+    setExpandedOriginals(new Set());
+    onReset();
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setResetSnapshot(null);
+    }, 8000);
+  }
+
+  function handleUndoReset() {
+    if (!resetSnapshot) return;
+    onChange(resetSnapshot);
+    setResetSnapshot(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
   }
 
   function toggleOriginal(key: keyof EditableProjectBrief) {
@@ -201,18 +253,42 @@ export function BriefEditor({
 
         <div className="flex flex-wrap items-center gap-2">
           {hasEdits && (
-            <Button variant="ghost" size="sm" onClick={onReset}>
+            <Button variant="ghost" size="sm" onClick={handleResetAll}>
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset all edits</span>
             </Button>
           )}
           <CopyButton
-            text={markdown}
-            label="Copy brief"
-            copiedLabel="Brief copied"
+            text={copyText}
+            label={copyLabel}
+            copiedLabel={copiedLabel}
+            title={copyDescription}
+            variant="primary"
+            size="sm"
           />
         </div>
       </div>
+
+      {resetSnapshot && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-panel-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-border bg-accent-soft px-4 py-2.5 text-xs text-ink"
+        >
+          <span>
+            Brief edits reset to the generated draft.
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleUndoReset}
+            className="h-7 px-2.5 text-xs"
+          >
+            <Undo2 className="h-3 w-3" aria-hidden="true" />
+            <span>Undo reset</span>
+          </Button>
+        </div>
+      )}
 
       {mode === "edit" ? (
         <div className="grid gap-4 rounded-xl border border-border bg-canvas/55 p-4 sm:p-5">
@@ -253,14 +329,17 @@ export function BriefEditor({
                       <button
                         type="button"
                         onClick={() => toggleOriginal(field.key)}
-                        className="cursor-pointer font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 rounded"
+                        aria-expanded={showOriginal}
+                        aria-label={`${showOriginal ? "Hide" : "Compare"} original ${field.label}`}
+                        className="cursor-pointer rounded px-1 py-0.5 font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
                         {showOriginal ? "Hide original" : "Compare original"}
                       </button>
                       <button
                         type="button"
                         onClick={() => revertField(field.key)}
-                        className="cursor-pointer font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 rounded"
+                        aria-label={`Revert ${field.label} to original draft`}
+                        className="cursor-pointer rounded px-1 py-0.5 font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
                         Revert
                       </button>
@@ -315,7 +394,9 @@ export function BriefEditor({
           <div className="border-b border-border pb-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
-                Project brief preview
+                {includesDeliverables
+                  ? "Brief & checklist preview"
+                  : "Project brief preview"}
               </p>
               {hasEdits && <Badge tone="accent">Includes user edits</Badge>}
             </div>
@@ -351,10 +432,10 @@ export function BriefEditor({
             })}
           </dl>
 
-          {deliverables.length > 0 && (
+          {includesDeliverables && (
             <div className="border-t border-border pt-4">
               <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
-                Deliverables included in copy
+                Deliverables checklist included in copy
               </h4>
               <ul className="mt-2 space-y-1.5 text-sm text-ink-secondary">
                 {deliverables.map((item) => {

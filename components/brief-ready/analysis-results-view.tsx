@@ -1,12 +1,23 @@
 "use client";
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AlertTriangle, RefreshCw, Undo2 } from "lucide-react";
 import { AnalysisSummaryBar } from "@/components/brief-ready/analysis-summary-bar";
-import { QuestionsPanel } from "@/components/brief-ready/client-questions-section";
+import {
+  QuestionsPanel,
+  type QuestionPriorityFilter,
+} from "@/components/brief-ready/client-questions-section";
 import { DeliverablesChecklist } from "@/components/brief-ready/deliverables-checklist";
-import { DecisionTracker } from "@/components/brief-ready/missing-decisions-section";
+import {
+  DecisionTracker,
+  type DecisionImpactFilter,
+} from "@/components/brief-ready/missing-decisions-section";
 import { BriefEditor } from "@/components/brief-ready/project-brief-editor";
-import { RequirementsSection } from "@/components/brief-ready/requirements-section";
+import {
+  RequirementsSection,
+  type RequirementFilterValue,
+} from "@/components/brief-ready/requirements-section";
+import { Button } from "@/components/ui/button";
 import {
   formatBriefAsMarkdown,
   formatFullAnalysisAsMarkdown,
@@ -28,6 +39,9 @@ type ResultTabId =
 interface AnalysisResultsProps {
   analysis: BriefAnalysis;
   originalRequest: string;
+  isStale?: boolean;
+  onReanalyse?: () => void;
+  onRestoreOriginalRequest?: () => void;
   editedBrief: EditableProjectBrief;
   onBriefChange: (nextBrief: EditableProjectBrief) => void;
   onBriefReset: () => void;
@@ -42,6 +56,9 @@ interface AnalysisResultsProps {
 export function AnalysisResults({
   analysis,
   originalRequest,
+  isStale = false,
+  onReanalyse,
+  onRestoreOriginalRequest,
   editedBrief,
   onBriefChange,
   onBriefReset,
@@ -53,6 +70,13 @@ export function AnalysisResults({
   onLocateQuote,
 }: AnalysisResultsProps) {
   const [activeTab, setActiveTab] = useState<ResultTabId>("requirements");
+  const [requirementFilter, setRequirementFilter] =
+    useState<RequirementFilterValue>("all");
+  const [decisionFilter, setDecisionFilter] =
+    useState<DecisionImpactFilter>("all");
+  const [questionFilter, setQuestionFilter] =
+    useState<QuestionPriorityFilter>("all");
+
   const tabRefs = useRef<Partial<Record<ResultTabId, HTMLButtonElement | null>>>(
     {},
   );
@@ -90,6 +114,17 @@ export function AnalysisResults({
     ) as Array<keyof EditableProjectBrief>;
     return keys.some((key) => editedBrief[key] !== analysis.projectBrief[key]);
   }, [editedBrief, analysis.projectBrief]);
+
+  const includesDeliverables = analysis.deliverables.length > 0;
+  const briefCopyLabel = includesDeliverables
+    ? "Copy brief & checklist"
+    : "Copy brief";
+  const briefCopiedLabel = includesDeliverables
+    ? "Brief & checklist copied"
+    : "Brief copied";
+  const briefCopyDescription = includesDeliverables
+    ? "Copies the edited project brief and deliverables checklist as Markdown"
+    : "Copies the edited project brief as Markdown";
 
   const briefCopyText = useMemo(
     () =>
@@ -141,14 +176,66 @@ export function AnalysisResults({
       aria-label="Brief analysis results"
       className="paper-card animate-panel-enter flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
     >
+      {isStale && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="animate-panel-enter flex flex-col gap-3 rounded-xl border border-unclear-border bg-unclear-bg/85 p-4 text-sm text-unclear-ink sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5">
+              <p className="font-semibold text-ink">
+                Client request changed — re-analysis required
+              </p>
+              <p className="text-xs leading-relaxed text-ink-secondary">
+                These results reflect your previously analysed request, not the
+                updated text in the editor.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            {onRestoreOriginalRequest && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onRestoreOriginalRequest}
+                className="text-unclear-ink hover:bg-unclear-bg hover:text-ink"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Restore</span>
+              </Button>
+            )}
+            {onReanalyse && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={onReanalyse}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Re-analyse now</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
       <AnalysisSummaryBar
         projectTitle={editedBrief.projectTitle}
         isTitleEdited={isTitleEdited}
         hasAnyBriefEdits={hasAnyBriefEdits}
+        isStale={isStale}
         requirements={analysis.requirements}
         deliverablesCount={analysis.deliverables.length}
         questionsCount={analysis.clientQuestions.length}
         briefCopyText={briefCopyText}
+        briefCopyLabel={briefCopyLabel}
+        briefCopiedLabel={briefCopiedLabel}
+        briefCopyDescription={briefCopyDescription}
         fullPackageCopyText={fullPackageCopyText}
         questionsCopyText={questionsCopyText}
       />
@@ -214,6 +301,8 @@ export function AnalysisResults({
         {activeTab === "requirements" && (
           <RequirementsSection
             requirements={analysis.requirements}
+            activeFilter={requirementFilter}
+            onFilterChange={setRequirementFilter}
             originalRequest={originalRequest}
             onLocateQuote={onLocateQuote}
           />
@@ -226,6 +315,10 @@ export function AnalysisResults({
             onReset={onBriefReset}
             deliverables={analysis.deliverables}
             checkedDeliverableIds={checkedDeliverableIds}
+            briefCopyText={briefCopyText}
+            briefCopyLabel={briefCopyLabel}
+            briefCopiedLabel={briefCopiedLabel}
+            briefCopyDescription={briefCopyDescription}
           />
         )}
         {activeTab === "deliverables" && (
@@ -243,10 +336,16 @@ export function AnalysisResults({
             decisions={analysis.missingDecisions}
             decisionNotes={decisionNotes}
             onNoteChange={onDecisionNoteChange}
+            activeFilter={decisionFilter}
+            onFilterChange={setDecisionFilter}
           />
         )}
         {activeTab === "questions" && (
-          <QuestionsPanel questions={analysis.clientQuestions} />
+          <QuestionsPanel
+            questions={analysis.clientQuestions}
+            activeFilter={questionFilter}
+            onFilterChange={setQuestionFilter}
+          />
         )}
       </div>
     </section>

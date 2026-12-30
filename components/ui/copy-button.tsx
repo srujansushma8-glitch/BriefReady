@@ -13,6 +13,7 @@ interface CopyButtonProps {
   size?: ButtonSize;
   className?: string;
   ariaLabel?: string;
+  title?: string;
   disabled?: boolean;
 }
 
@@ -24,6 +25,7 @@ export function CopyButton({
   size = "sm",
   className,
   ariaLabel,
+  title,
   disabled = false,
 }: CopyButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -47,32 +49,45 @@ export function CopyButton({
     }
     timerRef.current = setTimeout(() => {
       setStatus("idle");
-    }, 2200);
+    }, 2400);
   }
 
+  const statusAnnouncement =
+    status === "copied"
+      ? `${copiedLabel} to clipboard.`
+      : status === "failed"
+        ? "Copy failed. Please try selecting and copying manually."
+        : "";
+
   return (
-    <Button
-      variant={variant}
-      size={size}
-      onClick={handleCopy}
-      disabled={disabled || text.trim().length === 0}
-      aria-label={ariaLabel ?? (status === "copied" ? copiedLabel : label)}
-      className={className}
-    >
-      {status === "copied" ? (
-        <Check className="h-3.5 w-3.5 text-confirmed-ink" aria-hidden="true" />
-      ) : status === "failed" ? (
-        <AlertCircle className="h-3.5 w-3.5 text-missing-ink" aria-hidden="true" />
-      ) : (
-        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-      )}
-      <span aria-live="polite">
-        {status === "copied"
-          ? copiedLabel
-          : status === "failed"
-            ? "Copy failed"
-            : label}
+    <>
+      <Button
+        variant={variant}
+        size={size}
+        onClick={handleCopy}
+        disabled={disabled || text.trim().length === 0}
+        aria-label={ariaLabel}
+        title={title}
+        className={className}
+      >
+        {status === "copied" ? (
+          <Check className="h-3.5 w-3.5 text-confirmed-ink" aria-hidden="true" />
+        ) : status === "failed" ? (
+          <AlertCircle className="h-3.5 w-3.5 text-missing-ink" aria-hidden="true" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        <span>
+          {status === "copied"
+            ? copiedLabel
+            : status === "failed"
+              ? "Copy failed"
+              : label}
+        </span>
+      </Button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {statusAnnouncement}
       </span>
-    </Button>
+    </>
   );
 }

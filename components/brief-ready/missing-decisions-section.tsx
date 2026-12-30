@@ -21,20 +21,27 @@ const IMPACT_META: Record<
   low: { label: "Low impact", tone: "neutral", order: 2 },
 };
 
-type ImpactFilter = "all" | PriorityLevel;
+export type DecisionImpactFilter = "all" | PriorityLevel;
 
 interface DecisionTrackerProps {
   decisions: readonly MissingDecision[];
   decisionNotes: Readonly<Record<string, string>>;
   onNoteChange: (id: string, note: string) => void;
+  activeFilter?: DecisionImpactFilter;
+  onFilterChange?: (filter: DecisionImpactFilter) => void;
 }
 
 export function DecisionTracker({
   decisions,
   decisionNotes,
   onNoteChange,
+  activeFilter,
+  onFilterChange,
 }: DecisionTrackerProps) {
-  const [filter, setFilter] = useState<ImpactFilter>("all");
+  const [internalFilter, setInternalFilter] =
+    useState<DecisionImpactFilter>("all");
+  const filter = activeFilter ?? internalFilter;
+  const setFilter = onFilterChange ?? setInternalFilter;
   const [openNoteIds, setOpenNoteIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -88,7 +95,7 @@ export function DecisionTracker({
   }
 
   const filterOptions: Array<{
-    value: ImpactFilter;
+    value: DecisionImpactFilter;
     label: string;
     count: number;
   }> = [
@@ -240,7 +247,8 @@ export function DecisionTracker({
                           <button
                             type="button"
                             onClick={() => toggleNoteEditor(decision.id)}
-                            className="cursor-pointer text-[11px] text-ink-muted hover:text-ink"
+                            aria-label={`Close note editor for ${decision.topic}`}
+                            className="cursor-pointer rounded px-1 py-0.5 text-[11px] text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                           >
                             Close
                           </button>
