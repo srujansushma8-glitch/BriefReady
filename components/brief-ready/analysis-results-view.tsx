@@ -2,12 +2,13 @@
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnalysisSummaryBar } from "@/components/brief-ready/analysis-summary-bar";
-import { ClientQuestionsSection } from "@/components/brief-ready/client-questions-section";
+import { QuestionsPanel } from "@/components/brief-ready/client-questions-section";
 import { DeliverablesChecklist } from "@/components/brief-ready/deliverables-checklist";
-import { MissingDecisionsSection } from "@/components/brief-ready/missing-decisions-section";
-import { ProjectBriefEditor } from "@/components/brief-ready/project-brief-editor";
+import { DecisionTracker } from "@/components/brief-ready/missing-decisions-section";
+import { BriefEditor } from "@/components/brief-ready/project-brief-editor";
 import { RequirementsSection } from "@/components/brief-ready/requirements-section";
 import {
+  formatBriefAsMarkdown,
   formatFullAnalysisAsMarkdown,
   formatQuestionsForClient,
 } from "@/lib/formatters/brief-export";
@@ -24,23 +25,33 @@ type ResultTabId =
   | "decisions"
   | "questions";
 
-interface AnalysisResultsViewProps {
+interface AnalysisResultsProps {
   analysis: BriefAnalysis;
+  originalRequest: string;
   editedBrief: EditableProjectBrief;
   onBriefChange: (nextBrief: EditableProjectBrief) => void;
   onBriefReset: () => void;
   checkedDeliverableIds: ReadonlySet<string>;
   onToggleDeliverable: (id: string) => void;
+  onSetAllDeliverables: (checked: boolean) => void;
+  decisionNotes: Readonly<Record<string, string>>;
+  onDecisionNoteChange: (id: string, note: string) => void;
+  onLocateQuote: (quote: string) => void;
 }
 
-export function AnalysisResultsView({
+export function AnalysisResults({
   analysis,
+  originalRequest,
   editedBrief,
   onBriefChange,
   onBriefReset,
   checkedDeliverableIds,
   onToggleDeliverable,
-}: AnalysisResultsViewProps) {
+  onSetAllDeliverables,
+  decisionNotes,
+  onDecisionNoteChange,
+  onLocateQuote,
+}: AnalysisResultsProps) {
   const [activeTab, setActiveTab] = useState<ResultTabId>("requirements");
   const tabRefs = useRef<Partial<Record<ResultTabId, HTMLButtonElement | null>>>(
     {},
@@ -70,14 +81,36 @@ export function AnalysisResultsView({
     },
   ];
 
+  const isTitleEdited =
+    editedBrief.projectTitle !== analysis.projectBrief.projectTitle;
+
+  const hasAnyBriefEdits = useMemo(() => {
+    const keys = Object.keys(
+      analysis.projectBrief,
+    ) as Array<keyof EditableProjectBrief>;
+    return keys.some((key) => editedBrief[key] !== analysis.projectBrief[key]);
+  }, [editedBrief, analysis.projectBrief]);
+
   const briefCopyText = useMemo(
+    () =>
+      formatBriefAsMarkdown(
+        editedBrief,
+        analysis.deliverables,
+        checkedDeliverableIds,
+        analysis.projectBrief,
+      ),
+    [editedBrief, analysis.deliverables, checkedDeliverableIds, analysis.projectBrief],
+  );
+
+  const fullPackageCopyText = useMemo(
     () =>
       formatFullAnalysisAsMarkdown(
         analysis,
         editedBrief,
         checkedDeliverableIds,
+        decisionNotes,
       ),
-    [analysis, editedBrief, checkedDeliverableIds],
+    [analysis, editedBrief, checkedDeliverableIds, decisionNotes],
   );
 
   const questionsCopyText = useMemo(
@@ -106,14 +139,17 @@ export function AnalysisResultsView({
   return (
     <section
       aria-label="Brief analysis results"
-      className="paper-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
+      className="paper-card animate-panel-enter flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
     >
       <AnalysisSummaryBar
         projectTitle={editedBrief.projectTitle}
+        isTitleEdited={isTitleEdited}
+        hasAnyBriefEdits={hasAnyBriefEdits}
         requirements={analysis.requirements}
         deliverablesCount={analysis.deliverables.length}
         questionsCount={analysis.clientQuestions.length}
         briefCopyText={briefCopyText}
+        fullPackageCopyText={fullPackageCopyText}
         questionsCopyText={questionsCopyText}
       />
 
@@ -176,10 +212,14 @@ export function AnalysisResultsView({
         className="focus:outline-none"
       >
         {activeTab === "requirements" && (
-          <RequirementsSection requirements={analysis.requirements} />
+          <RequirementsSection
+            requirements={analysis.requirements}
+            originalRequest={originalRequest}
+            onLocateQuote={onLocateQuote}
+          />
         )}
         {activeTab === "brief" && (
-          <ProjectBriefEditor
+          <BriefEditor
             brief={editedBrief}
             originalBrief={analysis.projectBrief}
             onChange={onBriefChange}
@@ -193,15 +233,24 @@ export function AnalysisResultsView({
             deliverables={analysis.deliverables}
             checkedIds={checkedDeliverableIds}
             onToggle={onToggleDeliverable}
+            onSetAll={onSetAllDeliverables}
+            originalRequest={originalRequest}
+            onLocateQuote={onLocateQuote}
           />
         )}
         {activeTab === "decisions" && (
-          <MissingDecisionsSection decisions={analysis.missingDecisions} />
+          <DecisionTracker
+            decisions={analysis.missingDecisions}
+            decisionNotes={decisionNotes}
+            onNoteChange={onDecisionNoteChange}
+          />
         )}
         {activeTab === "questions" && (
-          <ClientQuestionsSection questions={analysis.clientQuestions} />
+          <QuestionsPanel questions={analysis.clientQuestions} />
         )}
       </div>
     </section>
   );
 }
+
+export { AnalysisResults as AnalysisResultsView };

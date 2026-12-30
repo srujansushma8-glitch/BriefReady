@@ -1,7 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RequirementCard } from "@/components/brief-ready/requirement-card";
+import {
+  REQUIREMENT_STATUS_META,
+  RequirementCard,
+} from "@/components/brief-ready/requirement-card";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
   formatConfirmedRequirements,
@@ -16,12 +19,22 @@ import { cn } from "@/lib/utils/cn";
 
 type FilterValue = "all" | RequirementStatus;
 
+const GROUP_ORDER: readonly RequirementStatus[] = [
+  "confirmed",
+  "unclear",
+  "missing",
+];
+
 interface RequirementsSectionProps {
   requirements: readonly RequirementItem[];
+  originalRequest?: string;
+  onLocateQuote?: (quote: string) => void;
 }
 
 export function RequirementsSection({
   requirements,
+  originalRequest,
+  onLocateQuote,
 }: RequirementsSectionProps) {
   const [filter, setFilter] = useState<FilterValue>("all");
 
@@ -30,10 +43,17 @@ export function RequirementsSection({
     [requirements],
   );
 
-  const filteredRequirements = useMemo(() => {
-    if (filter === "all") return requirements;
-    return requirements.filter((item) => item.status === filter);
-  }, [filter, requirements]);
+  const grouped = useMemo(() => {
+    const map: Record<RequirementStatus, RequirementItem[]> = {
+      confirmed: [],
+      unclear: [],
+      missing: [],
+    };
+    for (const item of requirements) {
+      map[item.status].push(item);
+    }
+    return map;
+  }, [requirements]);
 
   const filters: Array<{ value: FilterValue; label: string; count: number }> = [
     { value: "all", label: "All", count: counts.total },
@@ -52,8 +72,16 @@ export function RequirementsSection({
     [requirements],
   );
 
+  const visibleGroups =
+    filter === "all"
+      ? GROUP_ORDER.filter((status) => grouped[status].length > 0)
+      : [filter];
+
+  const hasVisibleItems =
+    filter === "all" ? requirements.length > 0 : grouped[filter].length > 0;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="group"
@@ -102,7 +130,7 @@ export function RequirementsSection({
         </div>
       </div>
 
-      {filteredRequirements.length === 0 ? (
+      {!hasVisibleItems ? (
         <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle/50 px-5 py-10 text-center">
           <p className="text-sm font-medium text-ink">
             No {filter === "all" ? "" : `${filter} `}requirements returned
@@ -114,10 +142,56 @@ export function RequirementsSection({
           </p>
         </div>
       ) : (
-        <div className="grid gap-3">
-          {filteredRequirements.map((item) => (
-            <RequirementCard key={item.id} item={item} />
-          ))}
+        <div className="space-y-6">
+          {visibleGroups.map((status) => {
+            const meta = REQUIREMENT_STATUS_META[status];
+            const items = grouped[status];
+            const StatusIcon = meta.icon;
+            const headingId = `req-group-${status}`;
+
+            return (
+              <section
+                key={status}
+                aria-labelledby={headingId}
+                className="space-y-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+                  <div className="flex items-center gap-2">
+                    <StatusIcon
+                      className={cn(
+                        "h-4 w-4",
+                        status === "confirmed" && "text-confirmed-ink",
+                        status === "unclear" && "text-unclear-ink",
+                        status === "missing" && "text-missing-ink",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <h3
+                      id={headingId}
+                      className="text-sm font-semibold tracking-[-0.01em] text-ink"
+                    >
+                      {meta.groupTitle}
+                    </h3>
+                    <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink-secondary">
+                      {items.length}
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink-muted">{meta.groupHint}</p>
+                </div>
+
+                <div className="grid gap-3">
+                  {items.map((item) => (
+                    <RequirementCard
+                      key={item.id}
+                      item={item}
+                      originalRequest={originalRequest}
+                      onLocateQuote={onLocateQuote}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

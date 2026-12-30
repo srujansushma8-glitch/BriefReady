@@ -14,25 +14,55 @@ const PRIORITY_ORDER: Record<PriorityLevel, number> = {
   low: 2,
 };
 
-function formatField(label: string, value: string): string {
+function formatField(
+  label: string,
+  value: string,
+  isEdited?: boolean,
+): string {
   const trimmed = value.trim();
-  return `### ${label}\n${trimmed.length > 0 ? trimmed : "_Not specified in the client request._"}`;
+  const suffix = isEdited ? " _(edited)_" : "";
+  return `### ${label}${suffix}\n${trimmed.length > 0 ? trimmed : "_Not specified in the client request._"}`;
 }
 
 export function formatBriefAsMarkdown(
   brief: EditableProjectBrief,
   deliverables?: readonly DeliverableItem[],
   checkedDeliverableIds?: ReadonlySet<string>,
+  originalBrief?: EditableProjectBrief,
 ): string {
+  const fieldEdited = (key: keyof EditableProjectBrief) =>
+    originalBrief ? brief[key] !== originalBrief[key] : false;
+
+  const titleSuffix = fieldEdited("projectTitle") ? " (edited)" : "";
   const sections: string[] = [
-    `# ${brief.projectTitle.trim() || "Untitled Project Brief"}`,
-    formatField("Executive Summary", brief.executiveSummary),
-    formatField("Primary Objective", brief.primaryObjective),
-    formatField("Target Audience", brief.targetAudience),
-    formatField("Timeline Notes", brief.timelineNotes),
-    formatField("Budget Notes", brief.budgetNotes),
-    formatField("Technical Constraints", brief.technicalConstraints),
-    formatField("Out of Scope", brief.outOfScope),
+    `# ${brief.projectTitle.trim() || "Untitled Project Brief"}${titleSuffix}`,
+    formatField(
+      "Executive Summary",
+      brief.executiveSummary,
+      fieldEdited("executiveSummary"),
+    ),
+    formatField(
+      "Primary Objective",
+      brief.primaryObjective,
+      fieldEdited("primaryObjective"),
+    ),
+    formatField(
+      "Target Audience",
+      brief.targetAudience,
+      fieldEdited("targetAudience"),
+    ),
+    formatField(
+      "Timeline Notes",
+      brief.timelineNotes,
+      fieldEdited("timelineNotes"),
+    ),
+    formatField("Budget Notes", brief.budgetNotes, fieldEdited("budgetNotes")),
+    formatField(
+      "Technical Constraints",
+      brief.technicalConstraints,
+      fieldEdited("technicalConstraints"),
+    ),
+    formatField("Out of Scope", brief.outOfScope, fieldEdited("outOfScope")),
   ];
 
   if (deliverables && deliverables.length > 0) {
@@ -46,6 +76,25 @@ export function formatBriefAsMarkdown(
   return sections.join("\n\n");
 }
 
+export function formatSingleRequirement(item: RequirementItem): string {
+  const statusLabel = item.status.toUpperCase();
+  const quoteLine = item.sourceQuote
+    ? `Client quote: "${item.sourceQuote}"`
+    : "Client quote: None found in original request.";
+  return `[${statusLabel}] ${item.title} (${item.category})\n${item.description}\n${quoteLine}\nReview note: ${item.rationale}`;
+}
+
+export function formatSingleDeliverable(
+  item: DeliverableItem,
+  isChecked: boolean,
+): string {
+  const mark = isChecked ? "x" : " ";
+  const quoteLine = item.sourceQuote
+    ? `\n  Client quote: "${item.sourceQuote}"`
+    : "";
+  return `- [${mark}] ${item.title} (${item.category} · ${item.status})\n  ${item.description}${quoteLine}`;
+}
+
 export function formatDeliverablesAsMarkdown(
   deliverables: readonly DeliverableItem[],
   checkedIds: ReadonlySet<string>,
@@ -55,15 +104,32 @@ export function formatDeliverablesAsMarkdown(
   }
 
   return deliverables
-    .map((item) => {
-      const mark = checkedIds.has(item.id) ? "x" : " ";
-      return `- [${mark}] ${item.title} (${item.category} · ${item.status})\n  ${item.description}`;
-    })
+    .map((item) => formatSingleDeliverable(item, checkedIds.has(item.id)))
     .join("\n");
+}
+
+export function formatSingleDecision(
+  decision: MissingDecision,
+  userNote?: string,
+): string {
+  const impactLabel = decision.impact.toUpperCase();
+  const lines = [
+    `[${impactLabel} IMPACT] ${decision.topic}: ${decision.question}`,
+    `Why it matters: ${decision.whyItMatters}`,
+  ];
+  if (decision.optionsToConsider.length > 0) {
+    lines.push(`Options: ${decision.optionsToConsider.join(" | ")}`);
+  }
+  const trimmedNote = userNote?.trim();
+  if (trimmedNote) {
+    lines.push(`Your note (user-added): ${trimmedNote}`);
+  }
+  return lines.join("\n");
 }
 
 export function formatMissingDecisionsAsMarkdown(
   decisions: readonly MissingDecision[],
+  decisionNotes?: Readonly<Record<string, string>>,
 ): string {
   if (decisions.length === 0) {
     return "No missing decisions flagged.";
@@ -79,10 +145,40 @@ export function formatMissingDecisionsAsMarkdown(
       item.optionsToConsider.length > 0
         ? `\n   Options: ${item.optionsToConsider.join(" | ")}`
         : "";
-    return `${index + 1}. [${impact}] ${item.topic}: ${item.question}\n   Why it matters: ${item.whyItMatters}${options}`;
+    const trimmedNote = decisionNotes?.[item.id]?.trim();
+    const noteLine = trimmedNote
+      ? `\n   Your note (user-added): ${trimmedNote}`
+      : "";
+    return `${index + 1}. [${impact}] ${item.topic}: ${item.question}\n   Why it matters: ${item.whyItMatters}${options}${noteLine}`;
   });
 
-  return ["Missing decisions to clarify (not confirmed requirements):", "", ...lines].join("\n");
+  return [
+    "Missing decisions to clarify (not confirmed requirements):",
+    "",
+    ...lines,
+  ].join("\n");
+}
+
+export function formatDecisionsSummary(
+  decisions: readonly MissingDecision[],
+  decisionNotes?: Readonly<Record<string, string>>,
+): string {
+  if (decisions.length === 0) {
+    return "No missing decisions flagged.";
+  }
+
+  const sorted = [...decisions].sort(
+    (a, b) => PRIORITY_ORDER[a.impact] - PRIORITY_ORDER[b.impact],
+  );
+
+  return [
+    "## Missing Decisions",
+    "_Clarification suggestions ordered by impact — not confirmed requirements._",
+    ...sorted.map((decision, index) => {
+      const note = decisionNotes?.[decision.id];
+      return `${index + 1}. ${formatSingleDecision(decision, note)}`;
+    }),
+  ].join("\n\n");
 }
 
 export function formatQuestionsForClient(
@@ -146,9 +242,11 @@ function formatNumberedTextSection(
   number: number,
   title: string,
   value: string,
+  isEdited?: boolean,
 ): string {
   const trimmed = value.trim();
-  return `## ${number}. ${title}\n${trimmed.length > 0 ? trimmed : "_Not specified in the client request._"}`;
+  const suffix = isEdited ? " _(edited)_" : "";
+  return `## ${number}. ${title}${suffix}\n${trimmed.length > 0 ? trimmed : "_Not specified in the client request._"}`;
 }
 
 /**
@@ -159,8 +257,12 @@ export function formatFullAnalysisAsMarkdown(
   analysis: BriefAnalysis,
   editedBrief?: EditableProjectBrief,
   checkedDeliverableIds?: ReadonlySet<string>,
+  decisionNotes?: Readonly<Record<string, string>>,
 ): string {
   const brief = editedBrief ?? analysis.projectBrief;
+  const fieldEdited = (key: keyof EditableProjectBrief) =>
+    editedBrief ? editedBrief[key] !== analysis.projectBrief[key] : false;
+
   const confirmed = analysis.requirements.filter((r) => r.status === "confirmed");
   const unclear = analysis.requirements.filter((r) => r.status === "unclear");
   const checkedSet = checkedDeliverableIds ?? new Set<string>();
@@ -181,7 +283,11 @@ export function formatFullAnalysisAsMarkdown(
               item.optionsToConsider.length > 0
                 ? `\n   Options: ${item.optionsToConsider.join(" | ")}`
                 : "";
-            return `${idx + 1}. [${item.impact.toUpperCase()}] **${item.topic}:** ${item.question}\n   Why it matters: ${item.whyItMatters}${options}`;
+            const trimmedNote = decisionNotes?.[item.id]?.trim();
+            const noteLine = trimmedNote
+              ? `\n   Your note (user-added): ${trimmedNote}`
+              : "";
+            return `${idx + 1}. [${item.impact.toUpperCase()}] **${item.topic}:** ${item.question}\n   Why it matters: ${item.whyItMatters}${options}${noteLine}`;
           })
           .join("\n")
       : "_No missing decisions flagged._";
@@ -199,19 +305,56 @@ export function formatFullAnalysisAsMarkdown(
           .join("\n")
       : "_No client questions generated._";
 
+  const titleSuffix = fieldEdited("projectTitle") ? " (edited)" : "";
+
   return [
-    `# ${brief.projectTitle.trim() || "Untitled Project Brief"}`,
-    formatNumberedTextSection(1, "Executive Summary", brief.executiveSummary),
-    formatNumberedTextSection(2, "Primary Objective", brief.primaryObjective),
-    formatNumberedTextSection(3, "Target Audience", brief.targetAudience),
+    `# ${brief.projectTitle.trim() || "Untitled Project Brief"}${titleSuffix}`,
+    formatNumberedTextSection(
+      1,
+      "Executive Summary",
+      brief.executiveSummary,
+      fieldEdited("executiveSummary"),
+    ),
+    formatNumberedTextSection(
+      2,
+      "Primary Objective",
+      brief.primaryObjective,
+      fieldEdited("primaryObjective"),
+    ),
+    formatNumberedTextSection(
+      3,
+      "Target Audience",
+      brief.targetAudience,
+      fieldEdited("targetAudience"),
+    ),
     `## 4. Confirmed Requirements\n${renderRequirementGroupItems(confirmed)}`,
     `## 5. Unclear Requirements\n${renderRequirementGroupItems(unclear)}`,
     `## 6. Missing Decisions\n${decisionsBody}`,
-    formatNumberedTextSection(7, "Timeline Notes", brief.timelineNotes),
-    formatNumberedTextSection(8, "Budget Notes", brief.budgetNotes),
-    formatNumberedTextSection(9, "Technical Constraints", brief.technicalConstraints),
+    formatNumberedTextSection(
+      7,
+      "Timeline Notes",
+      brief.timelineNotes,
+      fieldEdited("timelineNotes"),
+    ),
+    formatNumberedTextSection(
+      8,
+      "Budget Notes",
+      brief.budgetNotes,
+      fieldEdited("budgetNotes"),
+    ),
+    formatNumberedTextSection(
+      9,
+      "Technical Constraints",
+      brief.technicalConstraints,
+      fieldEdited("technicalConstraints"),
+    ),
     `## 10. Proposed Deliverables\n${deliverablesBody}`,
-    formatNumberedTextSection(11, "Out of Scope", brief.outOfScope),
+    formatNumberedTextSection(
+      11,
+      "Out of Scope",
+      brief.outOfScope,
+      fieldEdited("outOfScope"),
+    ),
     `## 12. Client Clarification Questions\n${questionsBody}`,
   ].join("\n\n");
 }
