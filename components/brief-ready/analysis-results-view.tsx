@@ -8,7 +8,7 @@ import { MissingDecisionsSection } from "@/components/brief-ready/missing-decisi
 import { ProjectBriefEditor } from "@/components/brief-ready/project-brief-editor";
 import { RequirementsSection } from "@/components/brief-ready/requirements-section";
 import {
-  formatBriefAsMarkdown,
+  formatFullAnalysisAsMarkdown,
   formatQuestionsForClient,
 } from "@/lib/formatters/brief-export";
 import type {
@@ -72,12 +72,12 @@ export function AnalysisResultsView({
 
   const briefCopyText = useMemo(
     () =>
-      formatBriefAsMarkdown(
+      formatFullAnalysisAsMarkdown(
+        analysis,
         editedBrief,
-        analysis.deliverables,
         checkedDeliverableIds,
       ),
-    [editedBrief, analysis.deliverables, checkedDeliverableIds],
+    [analysis, editedBrief, checkedDeliverableIds],
   );
 
   const questionsCopyText = useMemo(

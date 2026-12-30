@@ -97,6 +97,8 @@ export function BriefWorkspace() {
     }
 
     if (!result.ok) {
+      setEditedBrief(null);
+      setCheckedDeliverableIds(new Set());
       setWorkspaceState({
         status: "error",
         code: result.code,

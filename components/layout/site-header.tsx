@@ -24,10 +24,10 @@ export function SiteHeader() {
         <div className="flex items-center gap-3">
           <Badge tone="neutral" className="hidden sm:inline-flex">
             <span
-              className="h-1.5 w-1.5 rounded-full bg-unclear-ink/80"
+              className="h-1.5 w-1.5 rounded-full bg-confirmed-ink/80"
               aria-hidden="true"
             />
-            Backend pending
+            Evidence-backed
           </Badge>
           <span className="hidden text-xs text-ink-muted md:inline">
             No login required

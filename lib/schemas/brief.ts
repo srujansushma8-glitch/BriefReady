@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const MIN_REQUEST_LENGTH = 20;
+export const MIN_REQUEST_LENGTH = 5;
 export const MAX_REQUEST_LENGTH = 20_000;
 
 export const requirementStatusSchema = z.enum([

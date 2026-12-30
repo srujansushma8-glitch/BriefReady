@@ -43,7 +43,7 @@ export function DeliverablesChecklist({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <span className="text-xs font-medium tabular-nums text-ink-secondary">
-            {checkedCount} of {deliverables.length} confirmed
+            {checkedCount} of {deliverables.length} completed
           </span>
           <div
             className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-inset"
@@ -51,7 +51,7 @@ export function DeliverablesChecklist({
             aria-valuenow={progressPercent}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="Deliverables confirmation progress"
+            aria-label="Deliverables completion progress"
           >
             <div
               className="h-full rounded-full bg-accent transition-all duration-200"
@@ -67,6 +67,13 @@ export function DeliverablesChecklist({
           disabled={deliverables.length === 0}
         />
       </div>
+
+      {deliverables.length > 0 && (
+        <p className="text-xs text-ink-muted">
+          All proposed deliverables start unchecked. Check items manually as
+          you complete them.
+        </p>
+      )}
 
       {deliverables.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle/50 px-5 py-10 text-center">

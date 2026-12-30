@@ -72,6 +72,9 @@ export function RequirementCard({ item }: RequirementCardProps) {
           meta.borderAccent,
         )}
       >
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
+          Evidence quote
+        </p>
         <div className="flex items-start gap-2">
           <Quote
             className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted"

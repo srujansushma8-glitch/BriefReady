@@ -53,8 +53,8 @@ export function ClientQuestionsSection({
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-ink-secondary">
-          Ordered from highest impact to lowest so you can unblock kickoff
-          faster.
+          Prioritised and written for non-technical clients so you can send them
+          directly before kickoff.
         </p>
         <CopyButton
           text={allQuestionsText}

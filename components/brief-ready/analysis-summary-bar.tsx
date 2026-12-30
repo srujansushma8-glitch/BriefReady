@@ -66,7 +66,7 @@ export function AnalysisSummaryBar({
         <div className="flex flex-wrap items-center gap-2">
           <CopyButton
             text={briefCopyText}
-            label="Copy brief"
+            label="Copy complete brief"
             copiedLabel="Brief copied"
             variant="primary"
             size="sm"

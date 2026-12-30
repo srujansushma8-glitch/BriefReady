@@ -3,7 +3,10 @@
 import { useMemo, useState } from "react";
 import { RequirementCard } from "@/components/brief-ready/requirement-card";
 import { CopyButton } from "@/components/ui/copy-button";
-import { formatRequirementsSummary } from "@/lib/formatters/brief-export";
+import {
+  formatConfirmedRequirements,
+  formatRequirementsSummary,
+} from "@/lib/formatters/brief-export";
 import {
   getRequirementCounts,
   type RequirementItem,
@@ -38,6 +41,11 @@ export function RequirementsSection({
     { value: "unclear", label: "Unclear", count: counts.unclear },
     { value: "missing", label: "Missing", count: counts.missing },
   ];
+
+  const confirmedCopyPayload = useMemo(
+    () => formatConfirmedRequirements(requirements),
+    [requirements],
+  );
 
   const copyPayload = useMemo(
     () => formatRequirementsSummary(requirements),
@@ -76,12 +84,22 @@ export function RequirementsSection({
           })}
         </div>
 
-        <CopyButton
-          text={copyPayload}
-          label="Copy requirements"
-          copiedLabel="Requirements copied"
-          disabled={requirements.length === 0}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {counts.confirmed > 0 && (
+            <CopyButton
+              text={confirmedCopyPayload}
+              label="Copy confirmed"
+              copiedLabel="Confirmed copied"
+              variant="secondary"
+            />
+          )}
+          <CopyButton
+            text={copyPayload}
+            label="Copy all"
+            copiedLabel="All copied"
+            disabled={requirements.length === 0}
+          />
+        </div>
       </div>
 
       {filteredRequirements.length === 0 ? (

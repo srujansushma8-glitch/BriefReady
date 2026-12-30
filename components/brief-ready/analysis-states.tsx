@@ -83,9 +83,9 @@ export function EmptyResultsState() {
             Your structured brief will appear here
           </h2>
           <p className="max-w-xl text-sm leading-relaxed text-ink-secondary">
-            BriefReady never fabricates placeholder results. Once the Gemini
-            analysis route is connected, submitting a client request will
-            populate every evidence-backed section below.
+            BriefReady never fabricates placeholder results. Paste a client
+            request and submit it to extract evidence-backed requirements, open
+            decisions, proposed deliverables, and prioritised questions.
           </p>
         </div>
 
@@ -148,15 +148,8 @@ export function EmptyResultsState() {
       </div>
 
       <p className="mt-6 border-t border-border pt-4 text-xs leading-relaxed text-ink-muted">
-        API contract defined in{" "}
-        <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary">
-          lib/schemas/brief.ts
-        </code>{" "}
-        and ready to wire to{" "}
-        <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary">
-          POST /api/analyse
-        </code>
-        .
+        Every confirmed requirement is verified verbatim against the client&apos;s
+        original words before results are displayed.
       </p>
     </section>
   );
@@ -179,14 +172,11 @@ export function LoadingResultsState() {
           Analysing client request…
         </div>
         <h2 className="font-serif text-2xl font-medium tracking-[-0.02em] text-ink">
-          Sending request to analysis service
+          Extracting and verifying requirements
         </h2>
         <p className="text-sm text-ink-secondary">
-          Checking input and awaiting a schema-validated response from{" "}
-          <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
-            /api/analyse
-          </code>
-          .
+          Separating confirmed statements from unclear or missing details and
+          verifying every supporting quote verbatim.
         </p>
       </div>
 
@@ -225,6 +215,8 @@ export function ErrorResultsState({
   onDismiss,
 }: ErrorResultsStateProps) {
   const isBackendPending = code === "BACKEND_NOT_CONNECTED";
+  const isInvalidProjectRequest =
+    code === "VALIDATION_ERROR" && details === "INVALID_PROJECT_REQUEST";
 
   return (
     <section
@@ -234,15 +226,23 @@ export function ErrorResultsState({
     >
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={isBackendPending ? "unclear" : "missing"}>
+          <Badge
+            tone={
+              isBackendPending || isInvalidProjectRequest ? "unclear" : "missing"
+            }
+          >
             {isBackendPending ? (
               <PlugZap className="h-3 w-3" aria-hidden="true" />
             ) : (
               <AlertCircle className="h-3 w-3" aria-hidden="true" />
             )}
-            {isBackendPending ? "Backend not connected" : "Analysis error"}
+            {isBackendPending
+              ? "Backend not connected"
+              : isInvalidProjectRequest
+                ? "Needs more detail"
+                : "Analysis error"}
           </Badge>
-          {typeof status === "number" && (
+          {typeof status === "number" && !isInvalidProjectRequest && (
             <Badge tone="neutral">
               <span className="font-mono text-[11px]">HTTP {status}</span>
             </Badge>
@@ -256,11 +256,19 @@ export function ErrorResultsState({
           >
             {isBackendPending
               ? "Ready to connect Gemini backend"
-              : "Could not complete request analysis"}
+              : isInvalidProjectRequest
+                ? "Unable to identify a project request."
+                : "Could not complete request analysis"}
           </h2>
           <p className="max-w-xl text-sm leading-relaxed text-ink-secondary">
             {message}
           </p>
+          {isInvalidProjectRequest && (
+            <p className="max-w-xl text-sm font-medium leading-relaxed text-ink">
+              Suggestion: Describe the project, its objective, or the problem
+              you want to solve.
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-border bg-canvas/80 p-4 text-xs leading-relaxed text-ink-secondary">
@@ -268,27 +276,28 @@ export function ErrorResultsState({
           <ul className="mt-2 list-disc space-y-1 pl-4">
             <li>Your original client text is safely preserved in the editor.</li>
             <li>
-              No simulated or hardcoded brief results were displayed.
+              No simulated or fabricated brief results were displayed.
             </li>
+            {isInvalidProjectRequest && (
+              <li>
+                Edit your request in the left panel and submit again when ready.
+              </li>
+            )}
             {isBackendPending && (
               <li>
-                Implement{" "}
+                Add a valid{" "}
                 <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-ink">
-                  @google/genai
+                  GEMINI_API_KEY
                 </code>{" "}
                 in{" "}
                 <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-ink">
-                  app/api/analyse/route.ts
+                  .env.local
                 </code>{" "}
-                and validate responses with{" "}
-                <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-[11px] text-ink">
-                  briefAnalysisSchema
-                </code>
-                .
+                and restart the server to enable live analysis.
               </li>
             )}
           </ul>
-          {details && (
+          {details && !isInvalidProjectRequest && (
             <p className="mt-3 border-t border-border pt-2.5 font-mono text-[11px] text-ink-muted">
               {details}
             </p>
@@ -299,7 +308,7 @@ export function ErrorResultsState({
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
         <Button variant="primary" size="md" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Try again</span>
+          <span>{isInvalidProjectRequest ? "Re-analyse request" : "Try again"}</span>
         </Button>
         <Button variant="secondary" size="md" onClick={onDismiss}>
           Back to overview
