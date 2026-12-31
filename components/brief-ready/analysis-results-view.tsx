@@ -356,6 +356,11 @@ export function AnalysisResults({
         questionsCopyText={questionsCopyText}
       />
 
+      <p className="text-xs leading-relaxed text-ink-secondary">
+        Next: 1. Check the evidence → 2. Ask the P1 questions → 3. Paste the
+        client&apos;s reply
+      </p>
+
       <div
         role="tablist"
         aria-label="Brief sections"
