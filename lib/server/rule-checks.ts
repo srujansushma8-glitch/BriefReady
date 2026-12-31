@@ -222,6 +222,7 @@ const GENERIC_QUALIFIER_TOKENS = new Set([
   "portal",
   "management",
   "manage",
+  "development",
   "download",
   "viewing",
   "view",

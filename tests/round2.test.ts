@@ -1504,3 +1504,83 @@ describe("Final Comprehensive Audit — Clothing Store & Startup Service Provide
     assert.equal(cod?.status, "unclear");
   });
 });
+
+describe("Missing Requirements export & minimal one-line website request", () => {
+  it("includes Missing Requirements with 'edited by you' notes in full Markdown report so relabelled items never disappear", () => {
+    const analysis = makeBaseAnalysis({
+      requirements: [
+        {
+          id: "req-1",
+          title: "Website",
+          description: "Build a website.",
+          category: "Scope",
+          status: "confirmed",
+          sourceQuote: "I need a website",
+          rationale: "Explicitly stated.",
+        },
+        {
+          id: "req-2",
+          title: "Contact form",
+          description: "Include a contact form.",
+          category: "Core Functionality",
+          status: "missing",
+          sourceQuote: "contact form",
+          rationale: "Relabelled by user.",
+        },
+      ],
+    });
+
+    const md = formatFullAnalysisAsMarkdown(
+      analysis,
+      analysis.projectBrief,
+      new Set(),
+      {},
+      new Set(),
+      [],
+      { "req-2": "confirmed" },
+    );
+
+    assert.match(md, /## Missing Requirements/);
+    assert.match(md, /Contact form/);
+    assert.match(md, /edited by you — originally confirmed/i);
+  });
+
+  it("keeps only the website itself Confirmed for one-line 'I need a website' with no duplicate deliverable", () => {
+    const request = "I need a website";
+    const base = makeBaseAnalysis({
+      requirements: [
+        {
+          id: "req-web",
+          title: "Website Development",
+          description: "Build a website.",
+          category: "General",
+          status: "confirmed",
+          sourceQuote: "I need a website",
+          rationale: "Explicitly stated.",
+        },
+      ],
+      deliverables: [
+        {
+          id: "del-web",
+          title: "Website",
+          description: "Website build.",
+          category: "Development",
+          status: "confirmed",
+          sourceQuote: "I need a website",
+        },
+      ],
+    });
+
+    const verified = verifyAnalysisEvidence(base, request);
+    const result = applyRuleBasedChecks(verified.analysis, request);
+
+    const confirmed = result.requirements.filter((r) => r.status === "confirmed");
+    assert.equal(confirmed.length, 1);
+    assert.match(confirmed[0].title, /website/i);
+    assert.equal(confirmed[0].sourceQuote, "I need a website");
+    assert.ok(result.requirements.some((r) => r.status === "missing" && /budget/i.test(r.title)));
+    assert.ok(result.requirements.some((r) => r.status === "missing" && /timeline/i.test(r.title)));
+    assert.ok(result.requirements.some((r) => r.status === "missing" && /pages/i.test(r.title)));
+    assert.equal(result.deliverables.length, 1);
+  });
+});

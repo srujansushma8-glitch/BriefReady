@@ -322,6 +322,7 @@ export function formatFullAnalysisAsMarkdown(
 
   const confirmed = analysis.requirements.filter((r) => r.status === "confirmed");
   const unclear = analysis.requirements.filter((r) => r.status === "unclear");
+  const missing = analysis.requirements.filter((r) => r.status === "missing");
   const checkedSet = checkedDeliverableIds ?? new Set<string>();
 
   const deliverablesBody =
@@ -394,6 +395,7 @@ export function formatFullAnalysisAsMarkdown(
     ),
     `## 4. Confirmed Requirements\n${renderRequirementGroupItems(confirmed, originalStatusById)}`,
     `## 5. Unclear Requirements\n${renderRequirementGroupItems(unclear, originalStatusById)}`,
+    `## Missing Requirements\n${renderRequirementGroupItems(missing, originalStatusById)}`,
     `## 6. Missing Decisions\n${decisionsBody}`,
     formatNumberedTextSection(
       7,
