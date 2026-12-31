@@ -93,7 +93,7 @@ export function WorkspaceShell() {
           <p className="mt-1">
             Your request, analysis, and edits are kept in this browser tab&apos;s
             session storage so refreshes won&apos;t lose your work. Click New
-            Analysis to clear it, or copy/export before closing the tab.
+            Analysis to clear it, or copy before closing the tab.
           </p>
         </div>
       </div>

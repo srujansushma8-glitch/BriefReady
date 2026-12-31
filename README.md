@@ -1,6 +1,6 @@
 # BriefReady
 
-**Live demo:** `https://your-deployment-url.example.com` *(replace with live link)*
+**Live demo:** <YOUR LINK>
 
 BriefReady turns raw, vague client project requests into an editable, evidence-backed project brief separating **Confirmed**, **Unclear**, and **Missing** items before development begins.
 
@@ -77,7 +77,7 @@ npm start      # Start production server
 
 ## Limitations
 
-- **No database persistence:** Briefs, edits, resolved questions, and reply approvals live in client state only; copy/export before refreshing or clearing.
+- **No database persistence:** Work is saved in the browser tab's `sessionStorage` and survives refreshes, but is lost when the tab closes or when you click **New Analysis**; there is no database.
 - **Single-instance rate limit fallback:** Without Upstash Redis credentials, rate limits (10/min per trusted IP, 60/min shared for `"unknown"`) are stored in process memory and not shared across instances.
 - **3-state status enum:** Requirements and proposals use `confirmed`, `unclear`, or `missing`; explicit exclusions (e.g., `"no mobile app"`) are preserved verbatim in `outOfScope` rather than a separate status badge.
 - **Upstream API quota:** Live analysis depends on your `GEMINI_API_KEY` quota; if `gemini-3.8-flash` rate-limits (`429`), requests automatically fall back to `gemini-3.5-flash-lite`.
