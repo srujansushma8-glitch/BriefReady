@@ -1,6 +1,8 @@
 # BriefReady
 
-**Live demo:** <YOUR LINK>
+**Live Demo:** https://brief-ready-sigma-murex.vercel.app
+
+Try the deployed BriefReady application directly in your browser—no sign-in required. Open the workspace to paste a client request (or click **Try a sample**), inspect quote-verified requirements, review P1/P2/P3 clarification questions, and copy your project brief.
 
 BriefReady turns raw, vague client project requests into an editable, evidence-backed project brief separating **Confirmed**, **Unclear**, and **Missing** items before development begins.
 
