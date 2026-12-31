@@ -217,7 +217,7 @@ export function BriefEditor({
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
                 mode === "edit"
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(30,29,26,0.06)]"
+                  ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
                   : "text-ink-secondary hover:text-ink",
               )}
             >
@@ -231,7 +231,7 @@ export function BriefEditor({
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
                 mode === "preview"
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(30,29,26,0.06)]"
+                  ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
                   : "text-ink-secondary hover:text-ink",
               )}
             >

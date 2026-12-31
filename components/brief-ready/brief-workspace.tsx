@@ -41,7 +41,13 @@ type PendingConfirmation =
   | { kind: "reanalyse"; submittedText: string }
   | null;
 
-export function BriefWorkspace() {
+interface BriefWorkspaceProps {
+  newAnalysisSignal?: number;
+}
+
+export function BriefWorkspace({
+  newAnalysisSignal = 0,
+}: BriefWorkspaceProps = {}) {
   const [clientRequest, setClientRequest] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>({
@@ -66,11 +72,20 @@ export function BriefWorkspace() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const analysisVersionRef = useRef(0);
 
+  const lastResetSignalRef = useRef(newAnalysisSignal);
+
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (newAnalysisSignal === lastResetSignalRef.current) return;
+    lastResetSignalRef.current = newAnalysisSignal;
+    handleClear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newAnalysisSignal]);
 
   const hasAnalysis = workspaceState.status === "success";
 

@@ -48,7 +48,7 @@ export function WorkflowSteps({ status, isStale = false }: WorkflowStepsProps) {
               className={cn(
                 "inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-medium tabular-nums transition-colors",
                 step.state === "complete" &&
-                  "border-accent bg-accent text-[#f7f5f0]",
+                  "border-accent bg-accent text-white shadow-[0_0_12px_rgba(110,107,255,0.45)]",
                 step.state === "active" &&
                   "border-accent bg-accent-soft text-accent",
                 step.state === "stale" &&

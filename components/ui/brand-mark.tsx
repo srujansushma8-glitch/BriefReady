@@ -8,14 +8,14 @@ export function BrandMark({ className }: BrandMarkProps) {
   return (
     <span
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-[#f7f5f0] shadow-[0_1px_2px_rgba(30,29,26,0.18)]",
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#a5abff]/40 bg-gradient-to-br from-[#6d6aff] via-[#4f59dc] to-[#23276b] text-white shadow-[0_6px_18px_-6px_rgba(108,105,255,0.7),0_1px_0_rgba(255,255,255,0.28)_inset]",
         className,
       )}
       aria-hidden="true"
     >
       <svg
-        width="18"
-        height="18"
+        width="17"
+        height="17"
         viewBox="0 0 18 18"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"

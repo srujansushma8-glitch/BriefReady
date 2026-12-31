@@ -103,7 +103,7 @@ export default function AppError({ error, retry }: ErrorBoundaryProps) {
             </Button>
             <Link
               href="/"
-              className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-ink shadow-[0_1px_2px_rgba(30,29,26,0.03)] transition-all duration-150 hover:border-border-strong hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:w-auto"
+              className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-all duration-150 hover:border-[#8e95ff]/45 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:w-auto"
             >
               <Home className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Return home</span>
