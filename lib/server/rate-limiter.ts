@@ -19,6 +19,7 @@
  */
 
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 10;
+export const DEFAULT_UNKNOWN_RATE_LIMIT_MAX_REQUESTS = 60;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 export const DEFAULT_MAX_CONCURRENT_ANALYSES = 4;
 const MAX_IN_MEMORY_KEYS = 5_000;
@@ -76,6 +77,7 @@ export type LimitOutcome =
 
 export interface RateLimiterConfig {
   maxRequests?: number;
+  unknownMaxRequests?: number;
   windowMs?: number;
   maxConcurrent?: number;
   upstashUrl?: string;
@@ -238,6 +240,10 @@ export function createRateLimiter(config: RateLimiterConfig = {}): RateLimiter {
         1_000,
       ),
   );
+  const unknownMaxRequests = Math.max(
+    1,
+    config.unknownMaxRequests ?? DEFAULT_UNKNOWN_RATE_LIMIT_MAX_REQUESTS,
+  );
   const windowMs = Math.max(
     1_000,
     config.windowMs ??
@@ -265,6 +271,8 @@ export function createRateLimiter(config: RateLimiterConfig = {}): RateLimiter {
   return {
     async acquire(clientKey: string): Promise<LimitOutcome> {
       const safeKey = clientKey.trim().slice(0, 64) || "unknown";
+      const effectiveMaxRequests =
+        safeKey === "unknown" ? unknownMaxRequests : maxRequests;
       const upstashUrl = (
         config.upstashUrl ??
         process.env.UPSTASH_REDIS_REST_URL ??
@@ -282,7 +290,7 @@ export function createRateLimiter(config: RateLimiterConfig = {}): RateLimiter {
       if (upstashUrl && upstashToken) {
         const remote = await checkUpstashRateLimit(
           safeKey,
-          maxRequests,
+          effectiveMaxRequests,
           windowMs,
           upstashUrl,
           upstashToken,
@@ -307,7 +315,7 @@ export function createRateLimiter(config: RateLimiterConfig = {}): RateLimiter {
             resetAt: currentMs + windowMs,
           });
           rateAllowed = true;
-        } else if (existing.count >= maxRequests) {
+        } else if (existing.count >= effectiveMaxRequests) {
           rateAllowed = false;
           retryAfterSeconds = Math.max(
             1,

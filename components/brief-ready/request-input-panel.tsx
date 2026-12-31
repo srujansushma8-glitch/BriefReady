@@ -17,6 +17,9 @@ import { Button } from "@/components/ui/button";
 import { MAX_REQUEST_LENGTH, MIN_REQUEST_LENGTH } from "@/lib/schemas/brief";
 import { cn } from "@/lib/utils/cn";
 
+const SAMPLE_CLIENT_REQUEST =
+  "We need a mobile-responsive online clothing store website where customers can browse products, view product details, add items to cart, and place orders. Admins should be able to manage products and orders. We want a simple and clean design, and we will provide product images and descriptions. We haven't decided on payment methods yet, and maybe later we'll add ratings and reviews. Our budget is around ₹1,50,000 and we'd like to launch in about 3 months, though the timeline is flexible.";
+
 export type RequestPanelMode = "edit" | "source";
 
 interface RequestInputProps {
@@ -126,19 +129,33 @@ export function RequestInput({
           </p>
         </div>
 
-        {(value.length > 0 || hasAnalysis) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClear}
-            disabled={isLoading}
-            aria-label="Clear client request and analysis"
-            className="text-ink-muted hover:text-ink"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clear</span>
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {!showSourceMode && value.trim().length === 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onChange(SAMPLE_CLIENT_REQUEST)}
+              disabled={isLoading}
+              className="text-ink-highlight hover:text-ink"
+            >
+              Try a sample
+            </Button>
+          )}
+          {(value.length > 0 || hasAnalysis) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClear}
+              disabled={isLoading}
+              aria-label="Clear client request and analysis"
+              className="text-ink-muted hover:text-ink"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {hasAnalysis && onModeChange && (

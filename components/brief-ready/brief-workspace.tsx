@@ -17,6 +17,8 @@ import { analyseClientReplyRequest } from "@/lib/api/analyse-reply";
 import {
   analyseReplyRequestSchema,
   analyseRequestSchema,
+  briefAnalysisSchema,
+  replyAnalysisResponseSchema,
   type ApiErrorCode,
   type AppliedReplyUpdate,
   type BriefAnalysis,
@@ -26,6 +28,54 @@ import {
   type ReplyProposalDecision,
 } from "@/lib/schemas/brief";
 import { findMatchingQuestionIdsForProposal } from "@/lib/utils/priorities";
+
+const WORKSPACE_STORAGE_KEY = "briefready.workspace.v1";
+
+interface PersistedWorkspaceSnapshot {
+  clientRequest: string;
+  originalRequest?: string;
+  analysis?: BriefAnalysis;
+  editedBrief?: EditableProjectBrief | null;
+  checkedDeliverableIds?: string[];
+  decisionNotes?: Record<string, string>;
+  resolvedQuestionIds?: string[];
+  requestPanelMode?: RequestPanelMode;
+  replyText?: string;
+  replyAnalysis?: ReplyAnalysisResponse | null;
+  proposalDecisions?: Record<string, ReplyProposalDecision>;
+  appliedReplyUpdates?: AppliedReplyUpdate[];
+}
+
+function readWorkspaceSession(): PersistedWorkspaceSnapshot | null {
+  try {
+    const raw = window.sessionStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed as PersistedWorkspaceSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+function writeWorkspaceSession(snapshot: PersistedWorkspaceSnapshot): void {
+  try {
+    window.sessionStorage.setItem(
+      WORKSPACE_STORAGE_KEY,
+      JSON.stringify(snapshot),
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+function clearWorkspaceSession(): void {
+  try {
+    window.sessionStorage.removeItem(WORKSPACE_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
 
 type WorkspaceState =
   | { status: "idle" }
@@ -104,6 +154,136 @@ export function BriefWorkspace({
   const replyAbortRef = useRef<AbortController | null>(null);
   const analysisVersionRef = useRef(0);
   const lastResetSignalRef = useRef(newAnalysisSignal);
+  const hasRestoredRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const saved = readWorkspaceSession();
+      hasRestoredRef.current = true;
+      if (!saved) return;
+
+      if (typeof saved.clientRequest === "string") {
+        setClientRequest(saved.clientRequest);
+      }
+      if (
+        saved.requestPanelMode === "edit" ||
+        saved.requestPanelMode === "source"
+      ) {
+        setRequestPanelMode(saved.requestPanelMode);
+      }
+      if (typeof saved.replyText === "string") {
+        setReplyText(saved.replyText);
+      }
+
+      if (saved.analysis && typeof saved.originalRequest === "string") {
+        const validAnalysis = briefAnalysisSchema.safeParse(saved.analysis);
+        if (validAnalysis.success) {
+          analysisVersionRef.current += 1;
+          setWorkspaceState({
+            status: "success",
+            data: validAnalysis.data,
+            originalRequest: saved.originalRequest,
+            analysisVersion: analysisVersionRef.current,
+          });
+          setEditedBrief(
+            saved.editedBrief && typeof saved.editedBrief === "object"
+              ? { ...validAnalysis.data.projectBrief, ...saved.editedBrief }
+              : validAnalysis.data.projectBrief,
+          );
+          if (Array.isArray(saved.checkedDeliverableIds)) {
+            setCheckedDeliverableIds(
+              new Set(
+                saved.checkedDeliverableIds.filter(
+                  (id): id is string => typeof id === "string",
+                ),
+              ),
+            );
+          }
+          if (saved.decisionNotes && typeof saved.decisionNotes === "object") {
+            setDecisionNotes(saved.decisionNotes);
+          }
+          if (Array.isArray(saved.resolvedQuestionIds)) {
+            setResolvedQuestionIds(
+              new Set(
+                saved.resolvedQuestionIds.filter(
+                  (id): id is string => typeof id === "string",
+                ),
+              ),
+            );
+          }
+          if (saved.replyAnalysis) {
+            const validReply = replyAnalysisResponseSchema.safeParse(
+              saved.replyAnalysis,
+            );
+            if (validReply.success) {
+              setReplyAnalysis(validReply.data);
+              setReplyStatus("success");
+            }
+          }
+          if (
+            saved.proposalDecisions &&
+            typeof saved.proposalDecisions === "object"
+          ) {
+            setProposalDecisions(saved.proposalDecisions);
+          }
+          if (Array.isArray(saved.appliedReplyUpdates)) {
+            setAppliedReplyUpdates(saved.appliedReplyUpdates);
+          }
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasRestoredRef.current) return;
+    if (workspaceState.status === "loading") return;
+
+    if (
+      workspaceState.status !== "success" &&
+      clientRequest.length === 0 &&
+      replyText.length === 0
+    ) {
+      clearWorkspaceSession();
+      return;
+    }
+
+    const snapshot: PersistedWorkspaceSnapshot = {
+      clientRequest,
+      replyText,
+      requestPanelMode,
+    };
+
+    if (workspaceState.status === "success") {
+      snapshot.originalRequest = workspaceState.originalRequest;
+      snapshot.analysis = workspaceState.data;
+      snapshot.editedBrief = editedBrief;
+      snapshot.checkedDeliverableIds = Array.from(checkedDeliverableIds);
+      snapshot.decisionNotes = decisionNotes;
+      snapshot.resolvedQuestionIds = Array.from(resolvedQuestionIds);
+      snapshot.replyAnalysis = replyAnalysis;
+      snapshot.proposalDecisions = proposalDecisions;
+      snapshot.appliedReplyUpdates = appliedReplyUpdates;
+    }
+
+    writeWorkspaceSession(snapshot);
+  }, [
+    clientRequest,
+    workspaceState,
+    editedBrief,
+    checkedDeliverableIds,
+    decisionNotes,
+    resolvedQuestionIds,
+    requestPanelMode,
+    replyText,
+    replyAnalysis,
+    proposalDecisions,
+    appliedReplyUpdates,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -197,6 +377,7 @@ export function BriefWorkspace({
 
   function performClear() {
     abortControllerRef.current?.abort();
+    clearWorkspaceSession();
     resetReplyState();
     setClientRequest("");
     setValidationError(null);

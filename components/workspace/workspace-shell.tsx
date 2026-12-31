@@ -89,11 +89,11 @@ export function WorkspaceShell() {
         </nav>
 
         <div className="rounded-xl border border-dashed border-border-strong bg-white/[0.02] p-3.5 text-xs leading-relaxed text-ink-muted">
-          <p className="font-medium text-ink-secondary">Transient sessions</p>
+          <p className="font-medium text-ink-secondary">Saved in this tab</p>
           <p className="mt-1">
-            BriefReady analyses each request on demand and does not store past
-            briefs in a database. Copy or export your brief before starting a
-            new analysis.
+            Your request, analysis, and edits are kept in this browser tab&apos;s
+            session storage so refreshes won&apos;t lose your work. Click New
+            Analysis to clear it, or copy/export before closing the tab.
           </p>
         </div>
       </div>

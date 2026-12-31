@@ -3523,6 +3523,38 @@ describe("BriefReady Phase 2 backend reliability & security hardening", () => {
     }
   });
 
+  it("51b. Applies shared 60/min limit for 'unknown' key while keeping 10/min per-IP limit", async () => {
+    const limiter = createRateLimiter({ upstashUrl: "", upstashToken: "" });
+
+    for (let i = 1; i <= 11; i += 1) {
+      const outcome = await limiter.acquire("unknown");
+      assert.equal(outcome.allowed, true, `unknown request ${i} should succeed`);
+      if (outcome.allowed) outcome.release();
+    }
+
+    for (let i = 1; i <= 10; i += 1) {
+      const outcome = await limiter.acquire("203.0.113.42");
+      assert.equal(outcome.allowed, true, `per-IP request ${i} should succeed`);
+      if (outcome.allowed) outcome.release();
+    }
+    const eleventhIp = await limiter.acquire("203.0.113.42");
+    assert.equal(eleventhIp.allowed, false);
+    if (!eleventhIp.allowed) {
+      assert.equal(eleventhIp.httpStatus, 429);
+    }
+
+    for (let i = 12; i <= 60; i += 1) {
+      const outcome = await limiter.acquire("unknown");
+      assert.equal(outcome.allowed, true, `unknown request ${i} should succeed`);
+      if (outcome.allowed) outcome.release();
+    }
+    const sixtyFirstUnknown = await limiter.acquire("unknown");
+    assert.equal(sixtyFirstUnknown.allowed, false);
+    if (!sixtyFirstUnknown.allowed) {
+      assert.equal(sixtyFirstUnknown.httpStatus, 429);
+    }
+  });
+
   it("52. F-01: POST /api/analyse enforces rate limits with 429, Retry-After, and security headers", async () => {
     resetSharedRateLimiterForTests();
     const prevMax = process.env.RATE_LIMIT_MAX_REQUESTS;

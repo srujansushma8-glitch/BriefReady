@@ -79,9 +79,8 @@ export function EmptyState() {
             Your structured brief will appear here
           </h2>
           <p className="max-w-xl text-sm leading-relaxed text-ink-secondary">
-            BriefReady never fabricates placeholder results. Once the analysis
-            backend is connected, submitting a client request populates every
-            evidence-backed section below.
+            BriefReady never fabricates placeholder results. Submit a client
+            request to populate every evidence-backed section below.
           </p>
         </div>
 
