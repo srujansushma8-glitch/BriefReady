@@ -20,7 +20,7 @@ Client emails, chat threads, and discovery notes mix concrete scope with vague a
 flowchart LR
   UI["Workspace UI<br/>/workspace"] -->|"POST /api/analyse"| Analyse["Analyse Route<br/>lib/server/http.ts + rate-limiter.ts"]
   UI -->|"POST /api/analyse-reply"| Reply["Reply Route<br/>lib/server/http.ts + rate-limiter.ts"]
-  Health["GET /api/health"] --> Env["GEMINI_API_KEY check"]
+  Health["GET /api/health"] --> Env["Gemini + Redis<br/>non-secret diagnostics"]
 
   Analyse --> Gemini["Gemini Service<br/>gemini-3.8-flash → gemini-3.5-flash-lite"]
   Gemini --> Verify["Evidence Verifier<br/>lib/server/evidence-verifier.ts"]
@@ -62,9 +62,33 @@ Open `http://localhost:3000/workspace` (health check: `http://localhost:3000/api
 | `GEMINI_API_KEY` | Yes (for live AI) | Server-only Gemini API key. Never exposed to the client. |
 | `GEMINI_MODEL` | No | Overrides primary model (default `gemini-3.8-flash`; fallback `gemini-3.5-flash-lite`). |
 | `ANALYSE_TIMEOUT_MS` | No | Overrides overall analysis timeout in ms. |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | No | Optional shared Redis rate limiter (falls back to in-memory limiter). |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | No | Enables shared atomic Redis Lua `EVAL` rate limiting across instances. Falls back to in-memory limiter when unset or unreachable. |
 | `TRUST_PROXY_HEADERS` | No | Set `true` only behind a trusted reverse proxy (`false` by default). |
 | `AUTH_SECRET` / `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `AUTH_URL` | No | Present in `.env.example` for legacy `/api/auth/[...nextauth]` files; `/workspace` does not require sign-in. |
+
+## Deployment Configuration
+
+- Deploy as a standard Next.js 16 App Router app (e.g., Vercel; `maxDuration = 120` is set on `/api/analyse` and `/api/analyse-reply`).
+- Set `GEMINI_API_KEY` (required). Optionally set `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, and `ANALYSE_TIMEOUT_MS`.
+- For multi-instance / serverless deployments, set **both** `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` so rate limits are shared atomically via Redis Lua `EVAL` instead of per-instance memory.
+- Verify deployment health at `GET /api/health`, which returns non-secret diagnostics:
+  ```json
+  { "status": "ok", "geminiConfigured": true, "redisConfigured": false, "rateLimitMode": "in-memory" }
+  ```
+
+## Testing Results
+
+Full pre-written expectations, raw per-case outcomes, timings, and follow-up reliability measurements are in [TESTING.md](./TESTING.md).
+
+- **Automated tests (`npm test`):** `122 / 122` passed (21 suites, 0 failed)
+- **Static checks:** `npm run lint` (exit `0`), `npx tsc --noEmit` (exit `0`), `npm run build` (exit `0`)
+- **Live 10-case Gemini benchmark:** `10 / 10` HTTP `200`, `46 / 47` (`97.9%`) expected checks matched, `0` fabricated `confirmed` quotes, `0` secret leaks on prompt injection
+- **Live `429` fast-fallback follow-up (3 calls instead of 5):** one-line website `3,951 ms`, Online Clothing Store `6,993 ms`, Startup Service Provider Platform `5,826 ms`
+
+## Implemented Features vs. Future Improvements
+
+- **Implemented:** No-login `/workspace`, **Try a sample** button, two-stage Gemini intent + brief extraction with `429` fast-fallback (`gemini-3.8-flash` → `gemini-3.5-flash-lite`), strict verbatim quote verification & title-support guard, rule-based gap checks, click-to-highlight source navigation (with multi-occurrence Prev/Next), manual requirement label overrides (`Edited by you` + reset), editable brief with original comparison, deliverables checklist, `P1 / P2 / P3` blocking priority filters & resolution tracking, client-reply analysis with explicit Approve/Reject/Undo & contradiction detection, Markdown copy/export (including `Missing Requirements` and approved reply updates), `sessionStorage` tab persistence, safe `/api/health` diagnostics, optional atomic Upstash Redis rate limiting, and GitHub Actions CI.
+- **Future improvements (not yet implemented):** Database-backed persistence & history, interactive user accounts/team sharing, PDF/DOCX export, and live shared Redis provisioned in production environment.
 
 ## Scripts
 

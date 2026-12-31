@@ -122,3 +122,53 @@ Executed `analyseClientRequest()` directly with a mock Gemini client throwing HT
 - **Manual label overrides (UI):** Not run in a headless Chrome browser in this environment because Chrome remote debugging (`DevToolsActivePort`) is unavailable; automated `npm test`, `npm run lint`, `npx tsc --noEmit`, and `npm run build` all exited `0`.
 - **Latency:** Higher response times on cases 1–5 (`21–46 s`) were caused by upstream `429` rate-limiting retries on `gemini-3.8-flash` before falling back to `gemini-3.5-flash-lite`.
 - **Case 1 note:** Gemini emitted a `Delivery Platform:confirmed` item for `"website"`, while `missingCount` (`8`) correctly captured all missing scope items (`Business type`, `Budget`, `Timeline`, etc.).
+
+---
+
+## Hacker Town Final Reliability & Performance Pass (2026-12-31, Follow-Up Run)
+
+> **Historical note:** All measurements above are preserved unchanged from the initial 10-case benchmark run (`46/47`, `97.9%`, avg `22,312 ms`). The section below records fresh follow-up verification after adding:
+> 1. Title-vs-quote grounding guard (`"Delivery Platform"` backed only by `"I need a website"`).
+> 2. Stage 1 → Stage 2 `429` fast-fallback hint (`lib/server/gemini-service.ts`).
+> 3. Reply-service `429` fast-fallback, `resource_exhausted`/`503` mapping, jitter, and safe structured logs (`lib/server/reply-service.ts`).
+> 4. Safe credential-free Redis fallback logging & `/api/health` diagnostics (`lib/server/rate-limiter.ts`, `app/api/health/route.ts`).
+> 5. Reply-section accessibility fixes (`aria-describedby`, `aria-label`, unique list keys).
+
+### Automated Suite Results
+
+| Command | Result |
+| :--- | :--- |
+| `npm test` | **122 / 122 passed** (21 suites, 0 failed, `1,144 ms`) |
+| `npm run lint` | Passed (exit `0`) |
+| `npx tsc --noEmit` | Passed (exit `0`) |
+| `npm run build` | Passed (Next.js 16.5.3 Turbopack, exit `0`, `/api/health` dynamic `ƒ`) |
+
+### Model Availability & Health Diagnostics
+
+- Verified via `ai.models.list()` using `.env.local`: both `models/gemini-3.8-flash` (configured primary) and `models/gemini-3.5-flash-lite` (default fallback) are available.
+- `getRateLimitDiagnostics()` on local environment: `{"redisConfigured":false,"rateLimitMode":"in-memory"}` (no Upstash Redis credentials are set in `.env.local`; Redis is **not** active locally).
+
+### Before-vs-After Live Performance (Single-Sample Comparison)
+
+*Before adding the Stage 1 → Stage 2 `429` fast-fallback hint, Stage 2 repeated 2 primary `429` attempts + backoff before calling `gemini-3.5-flash-lite` (5 API calls total). After the fix, Stage 2 jumps directly to `gemini-3.5-flash-lite` when Stage 1 already hit primary `429` (3 API calls total: `intent:primary` → `intent:fallback` → `analysis:fallback`).*
+
+| Case | Before (same day, prior runs) | After (3 calls, fast-fallback) | Confirmed Count |
+| :--- | :---: | :---: | :---: |
+| One-line `"I need a website"` | `5,750 ms` (first run: `35,913 ms`) | **`3,951 ms`** | `1` (website only) |
+| Online Clothing Store | `14,537 ms` | **`6,993 ms`** | `7` |
+| Startup Service Provider Platform | `15,647 ms` | **`5,826 ms`** | `6` |
+
+*Note: Single-sample live API timings vary with upstream Gemini queue latency; the guaranteed structural improvement is **2 fewer upstream HTTP calls and 1 fewer backoff sleep** per request whenever Stage 1 hits primary `429`.*
+
+### Security & Rate-Limit Verification
+
+- **Atomic Redis path (mocked Upstash REST `EVAL`):** Verified 5 concurrent requests with limit `2` allow exactly `2` and reject `3` with HTTP `429` (Test #51).
+- **Redis error & network-outage fallback:** Verified both Redis script error and thrown network outage fall back safely to the bounded in-memory limiter with zero uncaught throws and emit safe non-secret `ratelimit.redis.fallback` logs.
+- **Per-IP vs `"unknown"` limits:** Verified 11th per-IP request returns `429` (`10/min`), while 11th `"unknown"` request succeeds (`60/min` shared cap) and 61st returns `429` (Test #51b).
+- **Header spoofing protection:** Client-supplied `x-forwarded-for` / `x-real-ip` are ignored unless `VERCEL=1` or `TRUST_PROXY_HEADERS=true` (Test #58).
+- **Prompt injection & secret hygiene:** Nonce boundary delimiters, no `GEMINI_API_KEY` exposure to client, and `GET /api/health` exposes booleans/mode only.
+
+### Known Limitations & Pending Manual Browser QA
+
+- **Interactive browser QA:** Not executed in Chrome inside this environment because Chrome remote debugging (`DevToolsActivePort`) is unavailable. Manual browser verification on desktop (`1366×768`) and mobile (`~390×844`) is still required for visual layout, scroll/focus behavior, source highlighting, label override reload persistence, `P1/P2/P3` filters, and reply Approve/Reject/Undo interactions.
+- **Upstash Redis:** Live shared Redis rate limiting requires setting `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in deployment environment variables.

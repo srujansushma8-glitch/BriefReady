@@ -72,20 +72,38 @@ function resolveModel(
   return candidate && MODEL_NAME_PATTERN.test(candidate) ? candidate : fallback;
 }
 
-function isRetryableError(error: unknown): boolean {
+function isRateLimitError(error: unknown): boolean {
   if (error instanceof ApiError) {
-    return TRANSIENT_STATUSES.has(error.status);
+    return error.status === 429;
   }
   if (error instanceof Error) {
     const msg = error.message.toLowerCase();
     return (
       msg.includes("429") ||
-      msg.includes("rate limit") ||
-      msg.includes("timeout") ||
-      msg.includes("timed out")
+      msg.includes("resource_exhausted") ||
+      msg.includes("rate limit")
     );
   }
   return false;
+}
+
+function isRetryableError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    return TRANSIENT_STATUSES.has(error.status);
+  }
+  if (isRateLimitError(error)) return true;
+  if (error instanceof Error) {
+    const msg = error.message.toLowerCase();
+    return msg.includes("timeout") || msg.includes("timed out");
+  }
+  return false;
+}
+
+function computeBackoffWithJitter(attemptIndex: number, baseMs: number): number {
+  if (baseMs <= 0) return 0;
+  const exp = Math.min(8_000, baseMs * 2 ** attemptIndex);
+  const jitter = Math.floor(Math.random() * Math.max(1, exp * 0.2));
+  return Math.min(8_000, exp + jitter);
 }
 
 /**
@@ -387,11 +405,38 @@ export async function analyseClientReply(
         break;
       } catch (err) {
         lastError = err;
+        const safeStatus = err instanceof ApiError ? err.status : undefined;
+        console.warn(
+          JSON.stringify({
+            event: "gemini.reply.attempt.error",
+            model: targetModel,
+            attempt: i + 1,
+            maxAttempts: modelQueue.length,
+            httpStatus: safeStatus,
+            safeErrorCode: isRateLimitError(err)
+              ? "UPSTREAM_RATE_LIMITED"
+              : safeStatus === 503
+                ? "UPSTREAM_MODEL_OVERLOADED"
+                : "UPSTREAM_REQUEST_FAILED",
+          }),
+        );
         if (!isRetryableError(err) || callerAborted || timedOut) {
           break;
         }
+        // On primary 429 rate-limit, jump straight to fallback model instead of
+        // wasting another retry round-trip on the same rate-limited model.
+        if (
+          isRateLimitError(err) &&
+          targetModel === primaryModel &&
+          fallbackModel !== primaryModel &&
+          modelQueue[i + 1] === primaryModel
+        ) {
+          i += 1;
+          continue;
+        }
         if (i < modelQueue.length - 1 && retryBaseDelayMs > 0) {
-          const waited = await sleep(retryBaseDelayMs * 2 ** i, controller.signal);
+          const delayMs = computeBackoffWithJitter(i, retryBaseDelayMs);
+          const waited = await sleep(delayMs, controller.signal);
           if (!waited) break;
         }
       } finally {
@@ -427,7 +472,7 @@ export async function analyseClientReply(
         details: "UPSTREAM_TIMEOUT",
       };
     }
-    if (lastError instanceof ApiError && lastError.status === 429) {
+    if (isRateLimitError(lastError)) {
       return {
         ok: false,
         httpStatus: 429,
@@ -435,6 +480,16 @@ export async function analyseClientReply(
         error:
           "The analysis service is temporarily rate-limited. Your reply is preserved — please retry shortly.",
         details: "UPSTREAM_RATE_LIMITED",
+      };
+    }
+    if (lastError instanceof ApiError && lastError.status === 503) {
+      return {
+        ok: false,
+        httpStatus: 503,
+        code: "SERVER_ERROR",
+        error:
+          "Gemini is temporarily overloaded right now. Your reply is preserved — please retry shortly.",
+        details: "UPSTREAM_MODEL_OVERLOADED",
       };
     }
     return {

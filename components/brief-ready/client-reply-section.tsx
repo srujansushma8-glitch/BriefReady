@@ -150,6 +150,9 @@ export function ClientReplySection({
           onChange={(event) => onReplyTextChange(event.target.value)}
           disabled={isLoading}
           placeholder="Paste the client's reply here (e.g. payment method confirmation, delivery vs. pickup, deadline year, or scope changes)..."
+          aria-describedby={
+            validationError ? "client-reply-validation-error" : undefined
+          }
           aria-invalid={Boolean(validationError) || isOverLimit}
           className={cn(
             "w-full resize-y rounded-xl border bg-card px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-muted transition-colors focus:bg-surface-subtle focus:outline-none focus:ring-2 focus:ring-highlight/30 disabled:cursor-not-allowed disabled:opacity-65",
@@ -161,6 +164,7 @@ export function ClientReplySection({
 
         {validationError && (
           <p
+            id="client-reply-validation-error"
             role="alert"
             className="rounded-lg border border-missing-border bg-missing-bg px-3 py-2 text-xs font-medium text-missing-ink"
           >
@@ -393,6 +397,7 @@ export function ClientReplySection({
                               onClick={() =>
                                 onLocateOriginalQuote(proposal.originalQuote!)
                               }
+                              aria-label={`Locate original quote in source for ${proposal.title}`}
                               className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[10.5px] font-medium text-ink-highlight hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
                             >
                               <LocateFixed
@@ -470,8 +475,8 @@ export function ClientReplySection({
                 Still open after this reply
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-ink-secondary">
-                {analysis.remainingOpenQuestions.map((q) => (
-                  <li key={q}>{q}</li>
+                {analysis.remainingOpenQuestions.map((q, idx) => (
+                  <li key={`${idx}-${q.slice(0, 32)}`}>{q}</li>
                 ))}
               </ul>
             </div>

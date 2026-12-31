@@ -786,6 +786,7 @@ export async function analyseClientRequest(
     stageDeadlineAt: number,
     stagePerAttemptCapMs: number,
     stagePrimaryMaxAttempts: number,
+    preferFallbackOnly = false,
   ): Promise<{
     succeeded: boolean;
     rawResponseText: string;
@@ -808,11 +809,17 @@ export async function analyseClientRequest(
     let stageUsedFallback = false;
     let stagePrimaryFailureStatus: number | undefined;
     let stagePrimaryFailureCode: string | undefined;
-    let primaryEligibleForFallback = false;
+    let primaryEligibleForFallback = preferFallbackOnly && canUseFallback;
     const stageMaxAttempts =
-      stagePrimaryMaxAttempts + (canUseFallback ? 1 : 0);
+      preferFallbackOnly && canUseFallback
+        ? 1
+        : stagePrimaryMaxAttempts + (canUseFallback ? 1 : 0);
 
-    for (let attempt = 0; attempt < stagePrimaryMaxAttempts; attempt += 1) {
+    for (
+      let attempt = 0;
+      !preferFallbackOnly && attempt < stagePrimaryMaxAttempts;
+      attempt += 1
+    ) {
       const remainingMs = Math.min(deadlineAt, stageDeadlineAt) - Date.now();
       if (callerAborted || timedOut || remainingMs <= 0) {
         if (!callerAborted) {
@@ -1157,6 +1164,12 @@ export async function analyseClientRequest(
     }
 
     // Stage 2: Independent project-brief extraction with its own fresh nonce delimiter.
+    // Optimization: if Stage 1 already hit primary 429 rate-limiting and succeeded on
+    // the fallback model, skip doomed Stage 2 primary retries to cut latency and quota burn.
+    const skipRateLimitedPrimary =
+      intentUsedFallback &&
+      intentPrimaryFailureStatus === 429 &&
+      canUseFallback;
     const { prompt } = buildUntrustedRequestPrompt(originalRequest);
     const analysisRun = await runStageWithRetryAndFallback(
       "analysis",
@@ -1167,6 +1180,7 @@ export async function analyseClientRequest(
       deadlineAt,
       perAttemptTimeoutMs,
       primaryMaxAttempts,
+      skipRateLimitedPrimary,
     );
 
     succeeded = analysisRun.succeeded;
@@ -1176,8 +1190,12 @@ export async function analyseClientRequest(
     attemptsExecuted = analysisRun.attemptsExecuted;
     modelUsed = analysisRun.modelUsed;
     usedFallback = analysisRun.usedFallback;
-    primaryFailureStatus = analysisRun.primaryFailureStatus;
-    primaryFailureCode = analysisRun.primaryFailureCode;
+    primaryFailureStatus =
+      analysisRun.primaryFailureStatus ??
+      (skipRateLimitedPrimary ? intentPrimaryFailureStatus : undefined);
+    primaryFailureCode =
+      analysisRun.primaryFailureCode ??
+      (skipRateLimitedPrimary ? intentPrimaryFailureCode : undefined);
   } finally {
     clearTimeout(timeoutHandle);
     options.signal?.removeEventListener("abort", onCallerAbort);

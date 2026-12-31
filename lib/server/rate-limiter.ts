@@ -172,6 +172,34 @@ function pruneExpiredBuckets(
   }
 }
 
+function logRedisFallback(reason: string): void {
+  console.warn(
+    JSON.stringify({
+      event: "ratelimit.redis.fallback",
+      reason,
+      fallbackMode: "in-memory",
+    }),
+  );
+}
+
+/**
+ * Returns non-secret rate-limiter configuration diagnostics for `/api/health`.
+ * Never exposes URLs, tokens, keys, or client identifiers.
+ */
+export function getRateLimitDiagnostics(): {
+  redisConfigured: boolean;
+  rateLimitMode: "upstash-redis" | "in-memory";
+} {
+  const redisConfigured = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+  );
+  return {
+    redisConfigured,
+    rateLimitMode: redisConfigured ? "upstash-redis" : "in-memory",
+  };
+}
+
 async function checkUpstashRateLimit(
   clientKey: string,
   maxRequests: number,
@@ -202,16 +230,23 @@ async function checkUpstashRateLimit(
       cache: "no-store",
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      logRedisFallback(`HTTP_${response.status}`);
+      return null;
+    }
     const payload = (await response.json()) as {
       result?: unknown;
       error?: unknown;
     };
-    if (payload?.error || !Array.isArray(payload?.result)) return null;
+    if (payload?.error || !Array.isArray(payload?.result)) {
+      logRedisFallback(payload?.error ? "REDIS_ERROR" : "INVALID_PAYLOAD");
+      return null;
+    }
 
     const allowedFlag = Number(payload.result[0]);
     const ttlMs = Number(payload.result[1]);
     if (!Number.isFinite(allowedFlag) || (allowedFlag !== 0 && allowedFlag !== 1)) {
+      logRedisFallback("INVALID_RESULT");
       return null;
     }
 
@@ -226,6 +261,7 @@ async function checkUpstashRateLimit(
     return { allowed: true, retryAfterSeconds: 0 };
   } catch {
     // Graceful fallback to local in-memory limiter if Upstash is temporarily unreachable.
+    logRedisFallback("NETWORK_ERROR");
     return null;
   }
 }

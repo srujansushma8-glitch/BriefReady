@@ -19,7 +19,16 @@ import {
   findQuotePosition,
   verifyAnalysisEvidence,
 } from "@/lib/server/evidence-verifier";
-import type { GeminiClientLike } from "@/lib/server/gemini-service";
+import {
+  analyseClientRequest,
+  DEFAULT_FALLBACK_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  type GeminiClientLike,
+} from "@/lib/server/gemini-service";
+import {
+  createRateLimiter,
+  getRateLimitDiagnostics,
+} from "@/lib/server/rate-limiter";
 import {
   analyseClientReply,
   verifyReplyProposals,
@@ -1617,5 +1626,169 @@ describe("Missing Requirements export & minimal one-line website request", () =>
     assert.equal(web?.status, "confirmed");
     assert.equal(dp?.status, "unclear");
     assert.equal(verified.summary.downgradedRequirements, 1);
+  });
+});
+
+describe("Hacker Town final reliability — Gemini 429 fast-fallback, reply diagnostics & Redis health", () => {
+  it("skips redundant Stage 2 primary retries after Stage 1 hits primary 429 rate limiting", async () => {
+    const calls: string[] = [];
+    const client: GeminiClientLike = {
+      models: {
+        generateContent: async (params) => {
+          calls.push(params.model);
+          if (params.model === DEFAULT_GEMINI_MODEL) {
+            throw new ApiError({ message: "429 RESOURCE_EXHAUSTED", status: 429 });
+          }
+          // Fallback intent classification
+          if (calls.length === 2) {
+            return {
+              text: JSON.stringify({
+                intent: "project_request",
+                confidence: "high",
+                proceedToAnalysis: true,
+                reason: "Clear project request.",
+              }),
+            };
+          }
+          // Fallback Stage 2 brief analysis
+          return {
+            text: JSON.stringify(
+              makeBaseAnalysis({
+                requirements: [
+                  {
+                    id: "r1",
+                    title: "Bakery website",
+                    description: "Build a bakery website.",
+                    category: "Scope",
+                    status: "confirmed",
+                    sourceQuote: "bakery website",
+                    rationale: "Explicit.",
+                  },
+                ],
+              }),
+            ),
+          };
+        },
+      },
+    };
+
+    const res = await analyseClientRequest("We need a bakery website with contact form.", {
+      apiKey: "test-key",
+      client,
+      retryBaseDelayMs: 0,
+      logger: () => {},
+    });
+
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    assert.equal(res.usedFallback, true);
+    assert.equal(res.modelUsed, DEFAULT_FALLBACK_MODEL);
+    // 1 primary intent (429) -> 1 fallback intent (200) -> 1 fallback analysis (200) = 3 calls (not 5!).
+    assert.deepEqual(calls, [
+      DEFAULT_GEMINI_MODEL,
+      DEFAULT_FALLBACK_MODEL,
+      DEFAULT_FALLBACK_MODEL,
+    ]);
+  });
+
+  it("jumps directly from primary 429 to fallback in analyseClientReply and maps 503 overload cleanly", async () => {
+    const calls: string[] = [];
+    const okClient: GeminiClientLike = {
+      models: {
+        generateContent: async (params) => {
+          calls.push(params.model);
+          if (params.model === DEFAULT_GEMINI_MODEL) {
+            throw new ApiError({ message: "Rate limit 429", status: 429 });
+          }
+          return {
+            text: JSON.stringify({
+              summary: "UPI confirmed.",
+              proposals: [],
+              remainingOpenQuestions: [],
+              contradictionCount: 0,
+            }),
+          };
+        },
+      },
+    };
+
+    const okRes = await analyseClientReply(
+      {
+        originalRequest: "We need an online clothing store website.",
+        currentBrief: makeBrief(),
+        clientReply: "Customers will pay online via UPI.",
+      },
+      { apiKey: "test-key", client: okClient, retryBaseDelayMs: 0 },
+    );
+    assert.equal(okRes.ok, true);
+    if (okRes.ok) {
+      assert.equal(okRes.usedFallback, true);
+      assert.equal(okRes.modelUsed, DEFAULT_FALLBACK_MODEL);
+    }
+    assert.deepEqual(calls, [DEFAULT_GEMINI_MODEL, DEFAULT_FALLBACK_MODEL]);
+
+    const overloadedClient: GeminiClientLike = {
+      models: {
+        generateContent: async () => {
+          throw new ApiError({ message: "Service unavailable", status: 503 });
+        },
+      },
+    };
+    const errRes = await analyseClientReply(
+      {
+        originalRequest: "We need an online clothing store website.",
+        currentBrief: makeBrief(),
+        clientReply: "Customers will pay online via UPI.",
+      },
+      { apiKey: "test-key", client: overloadedClient, retryBaseDelayMs: 0 },
+    );
+    assert.equal(errRes.ok, false);
+    if (!errRes.ok) {
+      assert.equal(errRes.httpStatus, 503);
+      assert.equal(errRes.details, "UPSTREAM_MODEL_OVERLOADED");
+    }
+  });
+
+  it("reports safe non-secret Redis diagnostics and falls back to in-memory on network failure", async () => {
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+    try {
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      assert.deepEqual(getRateLimitDiagnostics(), {
+        redisConfigured: false,
+        rateLimitMode: "in-memory",
+      });
+
+      process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "secret-token";
+      assert.deepEqual(getRateLimitDiagnostics(), {
+        redisConfigured: true,
+        rateLimitMode: "upstash-redis",
+      });
+    } finally {
+      if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+    }
+
+    const limiter = createRateLimiter({
+      maxRequests: 1,
+      windowMs: 60_000,
+      maxConcurrent: 2,
+      upstashUrl: "https://example.upstash.io",
+      upstashToken: "secret-token",
+      fetchImpl: async () => {
+        throw new Error("Simulated Redis network outage");
+      },
+    });
+    const r1 = await limiter.acquire("198.51.100.55");
+    const r2 = await limiter.acquire("198.51.100.55");
+    assert.equal(r1.allowed, true);
+    assert.equal(r2.allowed, false);
+    if (!r2.allowed) assert.equal(r2.httpStatus, 429);
+    if (r1.allowed) r1.release();
   });
 });
