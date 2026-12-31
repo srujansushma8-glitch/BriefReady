@@ -1078,6 +1078,71 @@ function scrubInferredYears(text: string, inferredYears: string[]): string {
   return updated;
 }
 
+const TITLE_VALUE_GROUNDING_PATTERNS: ReadonlyArray<{
+  titlePattern: RegExp;
+  quotePattern: RegExp;
+}> = [
+  {
+    titlePattern: /\b(?:budget|cost|price|pricing|spend|funding)\b/i,
+    quotePattern: /₹|\$|€|£|\b(?:inr|usd|eur|gbp|rs\.?|budget|cost|free)\b|\d/i,
+  },
+  {
+    titlePattern: /\b(?:timeline|deadline|duration|launch|schedule)\b/i,
+    quotePattern:
+      /\b(?:days?|weeks?|months?|years?|quarter|q[1-4]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|flexible|asap|immediately|20\d{2})\b|\d/i,
+  },
+  {
+    titlePattern: /\b(?:target audience|audience|user groups?)\b/i,
+    quotePattern:
+      /\b(?:customers?|users?|students?|patients?|doctors?|faculty|staff|employees?|admins?|administrators?|clients?|members?|buyers?|sellers?|vendors?|providers?|public|team)\b/i,
+  },
+  {
+    titlePattern: /\b(?:client[- ]provided|provide .* assets?|asset responsibility)\b/i,
+    quotePattern:
+      /\b(?:provide|supply|have|share|send|images?|photos?|descriptions?|content|copy|assets?|logos?|branding)\b/i,
+  },
+  {
+    titlePattern: /\bproject type\b/i,
+    quotePattern:
+      /\b(?:application|app|platform|software|system|website|web site|portal|store|marketplace|site)\b/i,
+  },
+];
+
+const DELIVERY_PLATFORM_TITLE_PATTERN = /\bdelivery platform\b/i;
+const EXPLICIT_DELIVERY_PLATFORM_QUOTE_PATTERN =
+  /\b(?:delivery platform|target platform|platform|ios|android|desktop|mobile app|cross[- ]platform|native app|web app(?:lication)?|web[- ]based|pwa|browser[- ]based)\b/i;
+
+/**
+ * Checks whether a confirmed requirement's `title` is actually supported by
+ * its verified `sourceQuote` (blocking meta/inferred labels such as
+ * `"Delivery Platform"` backed only by `"I need a website"`).
+ * Conservative by design: returns `true` if any meaningful title token matches
+ * the quote (exact or conservative stem) or satisfies a domain-value pattern.
+ */
+function doesQuoteSupportRequirementTitle(
+  title: string,
+  quote: string,
+): boolean {
+  const lowerQuote = quote.toLowerCase();
+
+  // Explicit guard: "Delivery Platform" must name an explicit platform/app/channel,
+  // not merely a generic "website" request.
+  if (DELIVERY_PLATFORM_TITLE_PATTERN.test(title)) {
+    return EXPLICIT_DELIVERY_PLATFORM_QUOTE_PATTERN.test(lowerQuote);
+  }
+
+  for (const rule of TITLE_VALUE_GROUNDING_PATTERNS) {
+    if (rule.titlePattern.test(title) && rule.quotePattern.test(lowerQuote)) {
+      return true;
+    }
+  }
+
+  const tokens = extractTitleContentTokens(title);
+  if (tokens.length === 0) return true;
+
+  return tokens.some((token) => clauseContainsTitleToken(lowerQuote, token));
+}
+
 function verifyRequirementItem(
   item: RequirementItem,
   originalRequest: string,
@@ -1346,6 +1411,21 @@ function verifyRequirementItem(
         "Downgraded from Confirmed to Unclear: budget figure does not appear in the original client request.",
       );
     }
+  }
+
+  // Guard: a Confirmed requirement's title must be supported by its quote
+  // (e.g. blocks "Delivery Platform" backed only by "I need a website").
+  // Runs after stricter payment-gateway and fabricated-budget guards so their
+  // Missing / null-quote downgrades take precedence.
+  if (
+    nextStatus === "confirmed" &&
+    exactQuote !== null &&
+    !doesQuoteSupportRequirementTitle(item.title, exactQuote)
+  ) {
+    nextStatus = "unclear";
+    reasons.push(
+      "Downgraded from Confirmed to Unclear: the supporting quote does not explicitly name the feature stated in the requirement title.",
+    );
   }
 
   if (item.status === "confirmed" && nextStatus !== "confirmed") {

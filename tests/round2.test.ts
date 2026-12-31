@@ -1583,4 +1583,39 @@ describe("Missing Requirements export & minimal one-line website request", () =>
     assert.ok(result.requirements.some((r) => r.status === "missing" && /pages/i.test(r.title)));
     assert.equal(result.deliverables.length, 1);
   });
+
+  it("downgrades 'Delivery Platform' when its quote is only 'I need a website' or 'website'", () => {
+    const request = "I need a website";
+    const verified = verifyAnalysisEvidence(
+      makeBaseAnalysis({
+        requirements: [
+          {
+            id: "req-web",
+            title: "Website",
+            description: "Build a website.",
+            category: "Scope",
+            status: "confirmed",
+            sourceQuote: "I need a website",
+            rationale: "Explicitly stated.",
+          },
+          {
+            id: "req-dp",
+            title: "Delivery Platform",
+            description: "Web delivery platform.",
+            category: "Scope",
+            status: "confirmed",
+            sourceQuote: "website",
+            rationale: "Inferred from website.",
+          },
+        ],
+      }),
+      request,
+    );
+
+    const web = verified.analysis.requirements.find((r) => r.id === "req-web");
+    const dp = verified.analysis.requirements.find((r) => r.id === "req-dp");
+    assert.equal(web?.status, "confirmed");
+    assert.equal(dp?.status, "unclear");
+    assert.equal(verified.summary.downgradedRequirements, 1);
+  });
 });
