@@ -27,6 +27,8 @@ const GROUP_ORDER: readonly RequirementStatus[] = [
 
 interface RequirementsSectionProps {
   requirements: readonly RequirementItem[];
+  originalStatusById?: Readonly<Record<string, RequirementStatus>>;
+  onStatusChange?: (id: string, nextStatus: RequirementStatus) => void;
   activeFilter?: RequirementFilterValue;
   onFilterChange?: (filter: RequirementFilterValue) => void;
   originalRequest?: string;
@@ -35,6 +37,8 @@ interface RequirementsSectionProps {
 
 export function RequirementsSection({
   requirements,
+  originalStatusById,
+  onStatusChange,
   activeFilter,
   onFilterChange,
   originalRequest,
@@ -74,13 +78,13 @@ export function RequirementsSection({
   ];
 
   const confirmedCopyPayload = useMemo(
-    () => formatConfirmedRequirements(requirements),
-    [requirements],
+    () => formatConfirmedRequirements(requirements, originalStatusById),
+    [requirements, originalStatusById],
   );
 
   const copyPayload = useMemo(
-    () => formatRequirementsSummary(requirements),
-    [requirements],
+    () => formatRequirementsSummary(requirements, originalStatusById),
+    [requirements, originalStatusById],
   );
 
   const visibleGroups =
@@ -195,6 +199,8 @@ export function RequirementsSection({
                     <RequirementCard
                       key={item.id}
                       item={item}
+                      originalStatus={originalStatusById?.[item.id]}
+                      onStatusChange={onStatusChange}
                       originalRequest={originalRequest}
                       onLocateQuote={onLocateQuote}
                     />

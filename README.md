@@ -82,3 +82,36 @@ npm start      # Start production server
 - **3-state status enum:** Requirements and proposals use `confirmed`, `unclear`, or `missing`; explicit exclusions (e.g., `"no mobile app"`) are preserved verbatim in `outOfScope` rather than a separate status badge.
 - **Upstream API quota:** Live analysis depends on your `GEMINI_API_KEY` quota; if `gemini-3.8-flash` rate-limits (`429`), requests automatically fall back to `gemini-3.5-flash-lite`.
 - **Legacy auth files:** Auth.js route/config files and `next-auth` remain in the repo, though the workspace opens directly without authentication.
+
+## Team and contributions
+
+### 1. Srujan S — AI Integration & Backend Development
+
+- Designed and developed the backend architecture of BriefReady.
+- Integrated the Gemini API for analysing client requirements and generating structured project briefs.
+- Implemented requirement classification into Confirmed, Unclear, and Missing categories.
+- Developed evidence verification to ensure confirmed requirements are supported by exact client statements.
+- Implemented validation and safeguards to handle vague requirements, uncertainty, contradictions, and negations.
+- Developed the client-reply analysis workflow to identify new requirements and proposed changes.
+- Implemented the approval, rejection, and undo logic for proposed changes.
+- Worked on API reliability, error handling, rate limiting, testing, and backend integration.
+- Contributed to GitHub integration and overall project development.
+
+### 2. Varsha A — Frontend Development & UI/UX
+
+- Designed and developed the frontend interface of BriefReady.
+- Worked on the overall user experience and visual presentation of the application.
+- Developed and improved the project workspace and analysis result components.
+- Implemented the interface for displaying requirement classifications and supporting evidence.
+- Worked on evidence highlighting and navigation between client statements and extracted requirements.
+- Improved the client-question interface, including P1, P2, and P3 priority filters.
+- Worked on editable brief components, unsaved-edit protection, copy functionality, and clear content attribution.
+- Contributed to responsive design, usability improvements, accessibility considerations, and frontend testing.
+
+### 3. Joint Contributions
+
+- Collaborated on planning and implementing the three major improvements proposed in the project plan.
+- Integrated the frontend and backend into a unified working application.
+- Tested the end-to-end workflow and resolved integration issues.
+- Reviewed the application against the original project objectives.
+- Collaborated on improving the reliability, usability, and overall quality of BriefReady.

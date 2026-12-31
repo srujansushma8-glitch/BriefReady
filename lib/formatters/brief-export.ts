@@ -104,12 +104,19 @@ function formatApprovedReplyUpdatesSection(
   return `### Approved Client-Reply Updates\n${lines.join("\n")}`;
 }
 
-export function formatSingleRequirement(item: RequirementItem): string {
+export function formatSingleRequirement(
+  item: RequirementItem,
+  originalStatus?: RequirementItem["status"],
+): string {
   const statusLabel = item.status.toUpperCase();
+  const editedSuffix =
+    originalStatus && originalStatus !== item.status
+      ? ` (edited by you — originally ${originalStatus.toUpperCase()})`
+      : "";
   const quoteLine = item.sourceQuote
     ? `Client quote: "${item.sourceQuote}"`
     : "Client quote: None found in original request.";
-  return `[${statusLabel}] ${item.title} (${item.category})\n${item.description}\n${quoteLine}\nReview note: ${item.rationale}`;
+  return `[${statusLabel}]${editedSuffix} ${item.title} (${item.category})\n${item.description}\n${quoteLine}\nReview note: ${item.rationale}`;
 }
 
 export function formatSingleDeliverable(
@@ -241,6 +248,7 @@ export function formatQuestionsForClient(
 
 function renderRequirementGroupItems(
   items: readonly RequirementItem[],
+  originalStatusById?: Readonly<Record<string, RequirementItem["status"]>>,
 ): string {
   if (items.length === 0) {
     return "_None_";
@@ -248,32 +256,39 @@ function renderRequirementGroupItems(
 
   return items
     .map((item) => {
+      const originalStatus = originalStatusById?.[item.id];
+      const editedNote =
+        originalStatus && originalStatus !== item.status
+          ? ` _(edited by you — originally ${originalStatus})_`
+          : "";
       const quote = item.sourceQuote
         ? `\n  > "${item.sourceQuote}"`
         : "\n  > _No direct quote provided._";
-      return `- **${item.title}** (${item.category}): ${item.description}${quote}`;
+      return `- **${item.title}** (${item.category})${editedNote}: ${item.description}${quote}`;
     })
     .join("\n");
 }
 
 export function formatConfirmedRequirements(
   requirements: readonly RequirementItem[],
+  originalStatusById?: Readonly<Record<string, RequirementItem["status"]>>,
 ): string {
   const confirmed = requirements.filter((item) => item.status === "confirmed");
-  return `## Confirmed Requirements\n${renderRequirementGroupItems(confirmed)}`;
+  return `## Confirmed Requirements\n${renderRequirementGroupItems(confirmed, originalStatusById)}`;
 }
 
 export function formatRequirementsSummary(
   requirements: readonly RequirementItem[],
+  originalStatusById?: Readonly<Record<string, RequirementItem["status"]>>,
 ): string {
   const confirmed = requirements.filter((item) => item.status === "confirmed");
   const unclear = requirements.filter((item) => item.status === "unclear");
   const missing = requirements.filter((item) => item.status === "missing");
 
   return [
-    `## Confirmed Requirements\n${renderRequirementGroupItems(confirmed)}`,
-    `## Unclear Requirements\n${renderRequirementGroupItems(unclear)}`,
-    `## Missing Requirements\n${renderRequirementGroupItems(missing)}`,
+    `## Confirmed Requirements\n${renderRequirementGroupItems(confirmed, originalStatusById)}`,
+    `## Unclear Requirements\n${renderRequirementGroupItems(unclear, originalStatusById)}`,
+    `## Missing Requirements\n${renderRequirementGroupItems(missing, originalStatusById)}`,
   ].join("\n\n");
 }
 
@@ -299,6 +314,7 @@ export function formatFullAnalysisAsMarkdown(
   decisionNotes?: Readonly<Record<string, string>>,
   resolvedQuestionIds?: ReadonlySet<string>,
   approvedReplyUpdates?: readonly AppliedReplyUpdate[],
+  originalStatusById?: Readonly<Record<string, RequirementItem["status"]>>,
 ): string {
   const brief = editedBrief ?? analysis.projectBrief;
   const fieldEdited = (key: keyof EditableProjectBrief) =>
@@ -376,8 +392,8 @@ export function formatFullAnalysisAsMarkdown(
       brief.targetAudience,
       fieldEdited("targetAudience"),
     ),
-    `## 4. Confirmed Requirements\n${renderRequirementGroupItems(confirmed)}`,
-    `## 5. Unclear Requirements\n${renderRequirementGroupItems(unclear)}`,
+    `## 4. Confirmed Requirements\n${renderRequirementGroupItems(confirmed, originalStatusById)}`,
+    `## 5. Unclear Requirements\n${renderRequirementGroupItems(unclear, originalStatusById)}`,
     `## 6. Missing Decisions\n${decisionsBody}`,
     formatNumberedTextSection(
       7,

@@ -26,10 +26,15 @@ import {
   type ReplyAnalysisResponse,
   type ReplyProposal,
   type ReplyProposalDecision,
+  type RequirementStatus,
 } from "@/lib/schemas/brief";
 import { findMatchingQuestionIdsForProposal } from "@/lib/utils/priorities";
 
 const WORKSPACE_STORAGE_KEY = "briefready.workspace.v1";
+
+function isValidRequirementStatus(value: unknown): value is RequirementStatus {
+  return value === "confirmed" || value === "unclear" || value === "missing";
+}
 
 interface PersistedWorkspaceSnapshot {
   clientRequest: string;
@@ -38,6 +43,7 @@ interface PersistedWorkspaceSnapshot {
   editedBrief?: EditableProjectBrief | null;
   checkedDeliverableIds?: string[];
   decisionNotes?: Record<string, string>;
+  requirementStatusOverrides?: Record<string, RequirementStatus>;
   resolvedQuestionIds?: string[];
   requestPanelMode?: RequestPanelMode;
   replyText?: string;
@@ -120,6 +126,9 @@ export function BriefWorkspace({
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>(
     {},
   );
+  const [requirementStatusOverrides, setRequirementStatusOverrides] = useState<
+    Record<string, RequirementStatus>
+  >({});
   const [resolvedQuestionIds, setResolvedQuestionIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -204,6 +213,20 @@ export function BriefWorkspace({
           if (saved.decisionNotes && typeof saved.decisionNotes === "object") {
             setDecisionNotes(saved.decisionNotes);
           }
+          if (
+            saved.requirementStatusOverrides &&
+            typeof saved.requirementStatusOverrides === "object"
+          ) {
+            const validOverrides: Record<string, RequirementStatus> = {};
+            for (const [id, status] of Object.entries(
+              saved.requirementStatusOverrides,
+            )) {
+              if (isValidRequirementStatus(status)) {
+                validOverrides[id] = status;
+              }
+            }
+            setRequirementStatusOverrides(validOverrides);
+          }
           if (Array.isArray(saved.resolvedQuestionIds)) {
             setResolvedQuestionIds(
               new Set(
@@ -264,6 +287,7 @@ export function BriefWorkspace({
       snapshot.editedBrief = editedBrief;
       snapshot.checkedDeliverableIds = Array.from(checkedDeliverableIds);
       snapshot.decisionNotes = decisionNotes;
+      snapshot.requirementStatusOverrides = requirementStatusOverrides;
       snapshot.resolvedQuestionIds = Array.from(resolvedQuestionIds);
       snapshot.replyAnalysis = replyAnalysis;
       snapshot.proposalDecisions = proposalDecisions;
@@ -277,6 +301,7 @@ export function BriefWorkspace({
     editedBrief,
     checkedDeliverableIds,
     decisionNotes,
+    requirementStatusOverrides,
     resolvedQuestionIds,
     requestPanelMode,
     replyText,
@@ -351,6 +376,13 @@ export function BriefWorkspace({
       );
     }
 
+    if (Object.keys(requirementStatusOverrides).length > 0) {
+      const overrideCount = Object.keys(requirementStatusOverrides).length;
+      items.push(
+        `${overrideCount} relabelled ${overrideCount === 1 ? "requirement" : "requirements"}`,
+      );
+    }
+
     if (resolvedQuestionIds.size > 0) {
       items.push(
         `${resolvedQuestionIds.size} resolved clarification ${resolvedQuestionIds.size === 1 ? "question" : "questions"}`,
@@ -369,6 +401,7 @@ export function BriefWorkspace({
     editedBrief,
     checkedDeliverableIds,
     decisionNotes,
+    requirementStatusOverrides,
     resolvedQuestionIds,
     appliedReplyUpdates,
   ]);
@@ -384,6 +417,7 @@ export function BriefWorkspace({
     setEditedBrief(null);
     setCheckedDeliverableIds(new Set());
     setDecisionNotes({});
+    setRequirementStatusOverrides({});
     setResolvedQuestionIds(new Set());
     setHighlightedQuote(null);
     setRequestPanelMode("edit");
@@ -442,6 +476,7 @@ export function BriefWorkspace({
     if (!result.ok) {
       setEditedBrief(null);
       setCheckedDeliverableIds(new Set());
+      setRequirementStatusOverrides({});
       setResolvedQuestionIds(new Set());
       setWorkspaceState({
         status: "error",
@@ -458,6 +493,7 @@ export function BriefWorkspace({
     setEditedBrief(result.data.projectBrief);
     setCheckedDeliverableIds(new Set());
     setDecisionNotes({});
+    setRequirementStatusOverrides({});
     setResolvedQuestionIds(new Set());
     setRequestPanelMode("source");
     setWorkspaceState({
@@ -526,6 +562,29 @@ export function BriefWorkspace({
       ...prev,
       [id]: note,
     }));
+  }
+
+  function handleRequirementStatusChange(
+    id: string,
+    nextStatus: RequirementStatus,
+  ) {
+    if (workspaceState.status !== "success") return;
+    const original = workspaceState.data.requirements.find((r) => r.id === id);
+    if (!original) return;
+
+    setRequirementStatusOverrides((prev) => {
+      const next = { ...prev };
+      if (nextStatus === original.status) {
+        delete next[id];
+        setAnnouncement(`Reset label for ${original.title} to ${original.status}.`);
+      } else {
+        next[id] = nextStatus;
+        setAnnouncement(
+          `Changed label for ${original.title} to ${nextStatus}.`,
+        );
+      }
+      return next;
+    });
   }
 
   function handleToggleQuestionResolved(id: string) {
@@ -792,6 +851,8 @@ export function BriefWorkspace({
               onSetAllDeliverables={handleSetAllDeliverables}
               decisionNotes={decisionNotes}
               onDecisionNoteChange={handleDecisionNoteChange}
+              requirementStatusOverrides={requirementStatusOverrides}
+              onRequirementStatusChange={handleRequirementStatusChange}
               resolvedQuestionIds={resolvedQuestionIds}
               onToggleQuestionResolved={handleToggleQuestionResolved}
               onLocateQuote={handleLocateQuote}

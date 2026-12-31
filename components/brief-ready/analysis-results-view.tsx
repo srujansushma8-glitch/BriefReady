@@ -35,6 +35,7 @@ import type {
   ReplyAnalysisResponse,
   ReplyProposal,
   ReplyProposalDecision,
+  RequirementStatus,
 } from "@/lib/schemas/brief";
 import { cn } from "@/lib/utils/cn";
 import { getQuestionPrioritySummary } from "@/lib/utils/priorities";
@@ -61,6 +62,8 @@ interface AnalysisResultsProps {
   onSetAllDeliverables: (checked: boolean) => void;
   decisionNotes: Readonly<Record<string, string>>;
   onDecisionNoteChange: (id: string, note: string) => void;
+  requirementStatusOverrides: Readonly<Record<string, RequirementStatus>>;
+  onRequirementStatusChange: (id: string, nextStatus: RequirementStatus) => void;
   resolvedQuestionIds: ReadonlySet<string>;
   onToggleQuestionResolved: (id: string) => void;
   onLocateQuote: (quote: string) => void;
@@ -95,6 +98,8 @@ export function AnalysisResults({
   onSetAllDeliverables,
   decisionNotes,
   onDecisionNoteChange,
+  requirementStatusOverrides,
+  onRequirementStatusChange,
   resolvedQuestionIds,
   onToggleQuestionResolved,
   onLocateQuote,
@@ -123,6 +128,33 @@ export function AnalysisResults({
 
   const tabRefs = useRef<Partial<Record<ResultTabId, HTMLButtonElement | null>>>(
     {},
+  );
+
+  const originalStatusById = useMemo(() => {
+    const map: Record<string, RequirementStatus> = {};
+    for (const item of analysis.requirements) {
+      map[item.id] = item.status;
+    }
+    return map;
+  }, [analysis.requirements]);
+
+  const effectiveRequirements = useMemo(
+    () =>
+      analysis.requirements.map((item) => {
+        const override = requirementStatusOverrides[item.id];
+        return override && override !== item.status
+          ? { ...item, status: override }
+          : item;
+      }),
+    [analysis.requirements, requirementStatusOverrides],
+  );
+
+  const effectiveAnalysis = useMemo(
+    () =>
+      effectiveRequirements === analysis.requirements
+        ? analysis
+        : { ...analysis, requirements: effectiveRequirements },
+    [analysis, effectiveRequirements],
   );
 
   const pendingProposalsCount = useMemo(() => {
@@ -213,20 +245,22 @@ export function AnalysisResults({
   const fullPackageCopyText = useMemo(
     () =>
       formatFullAnalysisAsMarkdown(
-        analysis,
+        effectiveAnalysis,
         editedBrief,
         checkedDeliverableIds,
         decisionNotes,
         resolvedQuestionIds,
         appliedReplyUpdates,
+        originalStatusById,
       ),
     [
-      analysis,
+      effectiveAnalysis,
       editedBrief,
       checkedDeliverableIds,
       decisionNotes,
       resolvedQuestionIds,
       appliedReplyUpdates,
+      originalStatusById,
     ],
   );
 
@@ -308,7 +342,7 @@ export function AnalysisResults({
         isTitleEdited={isTitleEdited}
         hasAnyBriefEdits={hasAnyBriefEdits}
         isStale={isStale}
-        requirements={analysis.requirements}
+        requirements={effectiveRequirements}
         deliverablesCount={analysis.deliverables.length}
         questionsCount={analysis.clientQuestions.length}
         openDecisionsCount={analysis.missingDecisions.length}
@@ -382,7 +416,9 @@ export function AnalysisResults({
       >
         {activeTab === "requirements" && (
           <RequirementsSection
-            requirements={analysis.requirements}
+            requirements={effectiveRequirements}
+            originalStatusById={originalStatusById}
+            onStatusChange={onRequirementStatusChange}
             activeFilter={requirementFilter}
             onFilterChange={setRequirementFilter}
             originalRequest={originalRequest}
