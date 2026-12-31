@@ -7,6 +7,10 @@ import {
   QuestionsPanel,
   type QuestionPriorityFilter,
 } from "@/components/brief-ready/client-questions-section";
+import {
+  ClientReplySection,
+  type ReplyAnalysisStatus,
+} from "@/components/brief-ready/client-reply-section";
 import { DeliverablesChecklist } from "@/components/brief-ready/deliverables-checklist";
 import {
   DecisionTracker,
@@ -24,17 +28,24 @@ import {
   formatQuestionsForClient,
 } from "@/lib/formatters/brief-export";
 import type {
+  ApiErrorCode,
+  AppliedReplyUpdate,
   BriefAnalysis,
   EditableProjectBrief,
+  ReplyAnalysisResponse,
+  ReplyProposal,
+  ReplyProposalDecision,
 } from "@/lib/schemas/brief";
 import { cn } from "@/lib/utils/cn";
+import { getQuestionPrioritySummary } from "@/lib/utils/priorities";
 
 type ResultTabId =
   | "requirements"
   | "brief"
   | "deliverables"
   | "decisions"
-  | "questions";
+  | "questions"
+  | "reply";
 
 interface AnalysisResultsProps {
   analysis: BriefAnalysis;
@@ -50,7 +61,24 @@ interface AnalysisResultsProps {
   onSetAllDeliverables: (checked: boolean) => void;
   decisionNotes: Readonly<Record<string, string>>;
   onDecisionNoteChange: (id: string, note: string) => void;
+  resolvedQuestionIds: ReadonlySet<string>;
+  onToggleQuestionResolved: (id: string) => void;
   onLocateQuote: (quote: string) => void;
+  // Client-reply analysis state
+  replyText: string;
+  onReplyTextChange: (value: string) => void;
+  replyStatus: ReplyAnalysisStatus;
+  replyError: { code: ApiErrorCode; message: string; details?: string } | null;
+  replyValidationError: string | null;
+  replyAnalysis: ReplyAnalysisResponse | null;
+  proposalDecisions: Readonly<Record<string, ReplyProposalDecision>>;
+  appliedReplyUpdates: readonly AppliedReplyUpdate[];
+  onAnalyseReply: () => void;
+  onCancelReply: () => void;
+  onApproveProposal: (proposal: ReplyProposal) => void;
+  onRejectProposal: (proposalId: string) => void;
+  onResetProposalDecision: (proposalId: string) => void;
+  onClearReply: () => void;
 }
 
 export function AnalysisResults({
@@ -67,7 +95,23 @@ export function AnalysisResults({
   onSetAllDeliverables,
   decisionNotes,
   onDecisionNoteChange,
+  resolvedQuestionIds,
+  onToggleQuestionResolved,
   onLocateQuote,
+  replyText,
+  onReplyTextChange,
+  replyStatus,
+  replyError,
+  replyValidationError,
+  replyAnalysis,
+  proposalDecisions,
+  appliedReplyUpdates,
+  onAnalyseReply,
+  onCancelReply,
+  onApproveProposal,
+  onRejectProposal,
+  onResetProposalDecision,
+  onClearReply,
 }: AnalysisResultsProps) {
   const [activeTab, setActiveTab] = useState<ResultTabId>("requirements");
   const [requirementFilter, setRequirementFilter] =
@@ -79,6 +123,18 @@ export function AnalysisResults({
 
   const tabRefs = useRef<Partial<Record<ResultTabId, HTMLButtonElement | null>>>(
     {},
+  );
+
+  const pendingProposalsCount = useMemo(() => {
+    if (!replyAnalysis) return 0;
+    return replyAnalysis.proposals.filter(
+      (p) => (proposalDecisions[p.id] ?? "pending") === "pending",
+    ).length;
+  }, [replyAnalysis, proposalDecisions]);
+
+  const questionSummary = useMemo(
+    () => getQuestionPrioritySummary(analysis.clientQuestions, resolvedQuestionIds),
+    [analysis.clientQuestions, resolvedQuestionIds],
   );
 
   const tabs: Array<{ id: ResultTabId; label: string; count?: number }> = [
@@ -101,7 +157,17 @@ export function AnalysisResults({
     {
       id: "questions",
       label: "Client questions",
-      count: analysis.clientQuestions.length,
+      count: questionSummary.unanswered,
+    },
+    {
+      id: "reply",
+      label: "Client reply",
+      count:
+        pendingProposalsCount > 0
+          ? pendingProposalsCount
+          : appliedReplyUpdates.length > 0
+            ? appliedReplyUpdates.length
+            : undefined,
     },
   ];
 
@@ -123,8 +189,8 @@ export function AnalysisResults({
     ? "Brief & checklist copied"
     : "Brief copied";
   const briefCopyDescription = includesDeliverables
-    ? "Copies the edited project brief and deliverables checklist as Markdown"
-    : "Copies the edited project brief as Markdown";
+    ? "Copies the edited project brief, deliverables checklist, and approved client-reply updates as Markdown"
+    : "Copies the edited project brief and approved client-reply updates as Markdown";
 
   const briefCopyText = useMemo(
     () =>
@@ -133,8 +199,15 @@ export function AnalysisResults({
         analysis.deliverables,
         checkedDeliverableIds,
         analysis.projectBrief,
+        appliedReplyUpdates,
       ),
-    [editedBrief, analysis.deliverables, checkedDeliverableIds, analysis.projectBrief],
+    [
+      editedBrief,
+      analysis.deliverables,
+      checkedDeliverableIds,
+      analysis.projectBrief,
+      appliedReplyUpdates,
+    ],
   );
 
   const fullPackageCopyText = useMemo(
@@ -144,13 +217,23 @@ export function AnalysisResults({
         editedBrief,
         checkedDeliverableIds,
         decisionNotes,
+        resolvedQuestionIds,
+        appliedReplyUpdates,
       ),
-    [analysis, editedBrief, checkedDeliverableIds, decisionNotes],
+    [
+      analysis,
+      editedBrief,
+      checkedDeliverableIds,
+      decisionNotes,
+      resolvedQuestionIds,
+      appliedReplyUpdates,
+    ],
   );
 
   const questionsCopyText = useMemo(
-    () => formatQuestionsForClient(analysis.clientQuestions),
-    [analysis.clientQuestions],
+    () =>
+      formatQuestionsForClient(analysis.clientQuestions, resolvedQuestionIds),
+    [analysis.clientQuestions, resolvedQuestionIds],
   );
 
   function handleTabKeyDown(
@@ -211,11 +294,7 @@ export function AnalysisResults({
               </Button>
             )}
             {onReanalyse && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onReanalyse}
-              >
+              <Button variant="primary" size="sm" onClick={onReanalyse}>
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Re-analyse now</span>
               </Button>
@@ -232,6 +311,9 @@ export function AnalysisResults({
         requirements={analysis.requirements}
         deliverablesCount={analysis.deliverables.length}
         questionsCount={analysis.clientQuestions.length}
+        openDecisionsCount={analysis.missingDecisions.length}
+        p1BlockersCount={questionSummary.unansweredByTier.P1}
+        approvedReplyUpdatesCount={appliedReplyUpdates.length}
         briefCopyText={briefCopyText}
         briefCopyLabel={briefCopyLabel}
         briefCopiedLabel={briefCopiedLabel}
@@ -262,7 +344,7 @@ export function AnalysisResults({
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={cn(
-                "relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3 pb-3 pt-1 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-inset",
+                "relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3 pb-3 pt-1 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50 focus-visible:ring-inset",
                 isActive
                   ? "text-ink"
                   : "text-ink-muted hover:text-ink-secondary",
@@ -274,7 +356,7 @@ export function AnalysisResults({
                   className={cn(
                     "rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
                     isActive
-                      ? "bg-accent-soft text-accent"
+                      ? "bg-accent-soft text-ink-highlight"
                       : "bg-surface-subtle text-ink-muted",
                   )}
                 >
@@ -283,7 +365,7 @@ export function AnalysisResults({
               )}
               {isActive && (
                 <span
-                  className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-accent"
+                  className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-highlight"
                   aria-hidden="true"
                 />
               )}
@@ -343,8 +425,28 @@ export function AnalysisResults({
         {activeTab === "questions" && (
           <QuestionsPanel
             questions={analysis.clientQuestions}
+            resolvedIds={resolvedQuestionIds}
+            onToggleResolved={onToggleQuestionResolved}
             activeFilter={questionFilter}
             onFilterChange={setQuestionFilter}
+          />
+        )}
+        {activeTab === "reply" && (
+          <ClientReplySection
+            replyText={replyText}
+            onReplyTextChange={onReplyTextChange}
+            status={replyStatus}
+            error={replyError}
+            validationError={replyValidationError}
+            analysis={replyAnalysis}
+            proposalDecisions={proposalDecisions}
+            onAnalyseReply={onAnalyseReply}
+            onCancelReply={onCancelReply}
+            onApproveProposal={onApproveProposal}
+            onRejectProposal={onRejectProposal}
+            onResetDecision={onResetProposalDecision}
+            onLocateOriginalQuote={onLocateQuote}
+            onClearReply={onClearReply}
           />
         )}
       </div>

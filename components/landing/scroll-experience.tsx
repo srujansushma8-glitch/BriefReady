@@ -113,7 +113,7 @@ const PROBLEM_CARDS = [
     description:
       "When confirmed commitments blur together with assumptions, estimates rely on guesswork and scope creep follows right after kickoff.",
     fragment: "“online ordering” — pickup or delivery?",
-    accent: "text-[#b8bbff] border-accent-border bg-accent-soft",
+    accent: "text-ink-highlight border-accent-border bg-accent-soft",
   },
 ] as const;
 
@@ -240,7 +240,11 @@ export function ScrollExperience({
     const ctx = gsap.context(() => {
       if (prefersReduced) {
         driverRef.current.progress = 0;
-        driverRef.current.opacity = 1;
+        driverRef.current.opacity = 0;
+        if (particleRef.current) {
+          particleRef.current.style.visibility = "hidden";
+          particleRef.current.style.opacity = "0";
+        }
         return;
       }
 
@@ -264,8 +268,8 @@ export function ScrollExperience({
               const isActive = i === activeIdx;
               card.classList.toggle("violet-active-card", isActive);
               card.classList.toggle("text-white", isActive);
-              card.classList.toggle("border-white/[0.1]", !isActive);
-              card.classList.toggle("bg-[#070914]/90", !isActive);
+              card.classList.toggle("border-border", !isActive);
+              card.classList.toggle("bg-card", !isActive);
               card.classList.toggle("text-ink", !isActive);
             });
 
@@ -317,10 +321,10 @@ export function ScrollExperience({
             .forEach((card, i) => {
               const isActive = i === activeIdx;
               card.classList.toggle("violet-active-card", isActive);
-              card.classList.toggle("border-[#9ea4ff]/50", isActive);
+              card.classList.toggle("border-border-highlight", isActive);
               card.classList.toggle("opacity-100", isActive);
-              card.classList.toggle("border-white/[0.1]", !isActive);
-              card.classList.toggle("bg-[#070916]", !isActive);
+              card.classList.toggle("border-border", !isActive);
+              card.classList.toggle("bg-card", !isActive);
               card.classList.toggle("opacity-75", !isActive);
             });
 
@@ -343,6 +347,16 @@ export function ScrollExperience({
 
         setProcessActiveDOM(0);
         setFeatureActiveDOM(0);
+
+        // Keep the fixed particle layer explicitly hidden once faded out so it
+        // can never paint over or linger behind the final CTA or footer.
+        const syncParticleVisibility = (opacity: number) => {
+          const el = particleRef.current;
+          if (!el) return;
+          const visible = opacity > 0.01;
+          el.style.visibility = visible ? "visible" : "hidden";
+          el.style.opacity = visible ? "1" : "0";
+        };
 
         // Compute pixel-exact horizontal offset so the particle sphere always
         // centers cleanly inside its dedicated left or right visual column
@@ -371,6 +385,7 @@ export function ScrollExperience({
               driverRef.current.rotX = p * 0.16;
               driverRef.current.scale = 1 - p * 0.18;
               driverRef.current.opacity = 1;
+              syncParticleVisibility(1);
             },
           },
         });
@@ -433,6 +448,7 @@ export function ScrollExperience({
               driverRef.current.rotX = 0.16 + Math.sin(p * Math.PI) * 0.2;
               driverRef.current.scale = 0.82 - p * 0.06;
               driverRef.current.opacity = 0.96;
+              syncParticleVisibility(0.96);
               setProcessActiveDOM(p);
             },
           },
@@ -461,6 +477,7 @@ export function ScrollExperience({
               driverRef.current.rotX = Math.sin(p * Math.PI) * 0.24;
               driverRef.current.scale = 0.9;
               driverRef.current.opacity = 0.26;
+              syncParticleVisibility(0.26);
             },
           },
         });
@@ -528,8 +545,10 @@ export function ScrollExperience({
             invalidateOnRefresh: true,
             onUpdate: (self) => {
               const p = self.progress;
-              driverRef.current.opacity = 0.26 + p * 0.69;
+              const nextOpacity = 0.26 + p * 0.69;
+              driverRef.current.opacity = nextOpacity;
               driverRef.current.scale = 0.9 - p * 0.2;
+              syncParticleVisibility(nextOpacity);
             },
           },
         });
@@ -565,6 +584,7 @@ export function ScrollExperience({
               driverRef.current.rotX = Math.cos(p * Math.PI * 2) * 0.2;
               driverRef.current.scale = 0.68;
               driverRef.current.opacity = 0.95;
+              syncParticleVisibility(0.95);
               setFeatureActiveDOM(p);
             },
           },
@@ -580,21 +600,28 @@ export function ScrollExperience({
         }
 
         // --- ACT V: SCRUBBED 3D FLOATING WORKSPACE SHOWCASE (#showcase) ---
+        // Finish the final particle morph and fade cleanly to 0 before #cta enters.
         gsap.to(particleRef.current, {
           x: 0,
-          scale: 1.18,
+          scale: 1.08,
           ease: "none",
           immediateRender: false,
           scrollTrigger: {
             trigger: "#showcase",
             start: "top 95%",
-            end: "top 25%",
+            end: "center 40%",
             scrub: 0.8,
             onUpdate: (self) => {
               const p = self.progress;
+              const nextOpacity = Math.max(0, 0.92 * (1 - p));
               driverRef.current.progress = 5 / 6;
-              driverRef.current.opacity = 0.92 - p * 0.74; // soft backdrop 0.18
-              driverRef.current.rotY = Math.PI * 2.6 + p * 0.5;
+              driverRef.current.opacity = nextOpacity;
+              driverRef.current.rotY = Math.PI * 2.6 + p * 0.45;
+              syncParticleVisibility(nextOpacity);
+            },
+            onLeave: () => {
+              driverRef.current.opacity = 0;
+              syncParticleVisibility(0);
             },
           },
         });
@@ -667,70 +694,38 @@ export function ScrollExperience({
           },
         );
 
-        // --- ACT VI: FINAL CINEMATIC 3D FINALE (#cta) ---
-        // Sphere returns bright & front-center — full circular story!
+        // --- ACT VI: CLEAN FINAL CTA (#cta) — particles fully hidden ---
         gsap.fromTo(
           ".js-cta-content",
-          { y: 58, opacity: 0, filter: "blur(6px)" },
+          { y: 36, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            filter: "blur(0px)",
-            ease: "none",
-            scrollTrigger: {
-              trigger: "#cta",
-              start: "top 82%",
-              end: "center 54%",
-              scrub: 0.75,
-            },
-          },
-        );
-
-        gsap.fromTo(
-          ".js-cta-artwork",
-          { y: -48, scale: 1.12 },
-          {
-            y: 48,
-            scale: 1.0,
-            ease: "none",
-            scrollTrigger: {
-              trigger: "#cta",
-              start: "top bottom",
-              end: "bottom top",
-              scrub: 0.8,
-            },
-          },
-        );
-
-        gsap.fromTo(
-          ".js-cta-sheet",
-          { y: 70, opacity: 0, rotateZ: -6 },
-          {
-            y: -18,
-            opacity: 0.92,
-            rotateZ: 3,
-            stagger: 0.12,
-            ease: "none",
+            ease: "power2.out",
             scrollTrigger: {
               trigger: "#cta",
               start: "top 86%",
-              end: "bottom 60%",
-              scrub: 0.75,
+              end: "top 46%",
+              scrub: 0.65,
             },
           },
         );
 
         ScrollTrigger.create({
           trigger: "#cta",
-          start: "top 95%",
-          end: "bottom bottom",
-          scrub: 0.75,
-          onUpdate: (self) => {
-            const p = self.progress;
-            driverRef.current.progress = 5 / 6 * (1 - p); // helix -> luminous sphere!
-            driverRef.current.opacity = 0.25 + p * 0.65;
-            driverRef.current.scale = 1.18 - p * 0.12;
-            driverRef.current.rotY = Math.PI * 3.1 + p * 1.4;
+          start: "top bottom",
+          end: "bottom top",
+          onEnter: () => {
+            driverRef.current.opacity = 0;
+            syncParticleVisibility(0);
+          },
+          onEnterBack: () => {
+            driverRef.current.opacity = 0;
+            syncParticleVisibility(0);
+          },
+          onUpdate: () => {
+            driverRef.current.opacity = 0;
+            syncParticleVisibility(0);
           },
         });
       });
@@ -814,7 +809,7 @@ export function ScrollExperience({
           aria-hidden="true"
           className="js-hero-watermark pointer-events-none absolute inset-x-0 top-[26%] flex select-none justify-center overflow-hidden opacity-[0.055]"
         >
-          <span className="whitespace-nowrap text-[20vw] font-semibold uppercase leading-none tracking-[0.07em] text-[#b4bcff]">
+          <span className="whitespace-nowrap text-[20vw] font-semibold uppercase leading-none tracking-[0.07em] text-ink">
             BriefReady
           </span>
         </div>
@@ -831,9 +826,9 @@ export function ScrollExperience({
 
         <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between px-4 pb-10 pt-24 sm:px-6 sm:pt-28 lg:px-8">
           <div className="js-hero-eyebrow flex justify-center lg:justify-start">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#969cff]/30 bg-[#6e6bff]/12 px-3.5 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-[#cdd0ff] backdrop-blur-md">
+            <div className="inline-flex items-center gap-2 rounded-full border border-accent-border bg-accent-soft px-3.5 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-highlight backdrop-blur-md">
               <span
-                className="h-1.5 w-1.5 rounded-full bg-[#8e95ff] shadow-[0_0_8px_#8e95ff]"
+                className="h-1.5 w-1.5 rounded-full bg-highlight shadow-[0_0_8px_var(--highlight)]"
                 aria-hidden="true"
               />
               AI-Powered Project Clarity
@@ -843,7 +838,7 @@ export function ScrollExperience({
           <div className="my-auto py-8 text-center lg:py-0 lg:text-left">
             <h1 className="text-[2.75rem] font-medium leading-[1.02] tracking-[-0.04em] text-white sm:text-[4.25rem] lg:text-[5.25rem] xl:text-[6rem]">
               <span className="js-hero-line-left block">Turn Unclear</span>
-              <span className="js-hero-line-right mt-2 block bg-gradient-to-r from-white via-[#d7daff] to-[#8a94ff] bg-clip-text text-transparent lg:pl-[28%] xl:pl-[33%]">
+              <span className="js-hero-line-right mt-2 block bg-gradient-to-r from-white via-ink-highlight to-highlight bg-clip-text text-transparent lg:pl-[28%] xl:pl-[33%]">
                 Ideas Into Briefs.
               </span>
             </h1>
@@ -909,11 +904,11 @@ export function ScrollExperience({
           ================================================================= */}
       <section
         id="how-it-works"
-        className="relative flex min-h-screen scroll-mt-0 flex-col justify-center overflow-hidden border-b border-white/[0.06] bg-[#04050e]/85 py-20 lg:py-0"
+        className="relative flex min-h-screen scroll-mt-0 flex-col justify-center overflow-hidden border-b border-border bg-canvas/90 py-20 lg:py-0"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-[6%] top-[18%] h-[420px] w-[420px] rounded-full bg-[#5b55e6]/16 blur-[130px]"
+          className="pointer-events-none absolute left-[6%] top-[18%] h-[420px] w-[420px] rounded-full bg-accent/16 blur-[140px]"
         />
 
         <div className="relative z-20 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -965,19 +960,19 @@ export function ScrollExperience({
               >
                 <path
                   d="M 62 96 C 120 130, 148 165, 195 180"
-                  stroke="#6ee7b7"
+                  stroke="var(--confirmed-ink)"
                   strokeWidth="1.4"
                   className="animate-connector-flow"
                 />
                 <path
                   d="M 300 175 C 255 178, 225 182, 195 180"
-                  stroke="#fcd34d"
+                  stroke="var(--unclear-ink)"
                   strokeWidth="1.4"
                   className="animate-connector-flow"
                 />
                 <path
                   d="M 96 290 C 145 250, 168 215, 195 180"
-                  stroke="#fda4af"
+                  stroke="var(--missing-ink)"
                   strokeWidth="1.4"
                   className="animate-connector-flow"
                 />
@@ -987,7 +982,7 @@ export function ScrollExperience({
                 className="js-chip-evidence glass-panel absolute bottom-6 right-0 max-w-[235px] rounded-2xl px-4 py-3 transition-all duration-500"
                 style={{ opacity: 0, transform: "translate3d(0,14px,0)" }}
               >
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#9ea4ff]">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-highlight">
                   <Quote className="h-3 w-3" />
                   Verbatim match
                 </div>
@@ -1016,14 +1011,14 @@ export function ScrollExperience({
             <div className="relative z-20 isolate min-w-0 lg:col-span-7">
               <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9ea4ff]">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-highlight">
                     How BriefReady Works
                   </p>
                   <h2 className="mt-2.5 text-3xl font-medium leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.85rem]">
                     From Conversation to Clarity.
                   </h2>
                 </div>
-                <span className="js-stage-counter hidden font-mono text-sm tabular-nums text-[#b8bbff] lg:inline">
+                <span className="js-stage-counter hidden font-mono text-sm tabular-nums text-ink-highlight lg:inline">
                   01 / 05
                 </span>
               </div>
@@ -1039,7 +1034,7 @@ export function ScrollExperience({
                           "js-stage-card flex min-h-[290px] flex-col justify-between rounded-[24px] p-6 transition-colors duration-300 lg:w-[360px] lg:shrink-0",
                           idx === 0
                             ? "violet-active-card text-white"
-                            : "border border-white/[0.1] bg-[#070914]/90 text-ink",
+                            : "border border-border bg-card text-ink",
                         )}
                       >
                         <div className="space-y-4">
@@ -1090,7 +1085,7 @@ export function ScrollExperience({
               <div className="mt-7 hidden items-center gap-4 lg:flex">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
                   <div
-                    className="js-stage-bar h-full w-full origin-left bg-gradient-to-r from-[#6e6bff] to-[#5a8dff]"
+                    className="js-stage-bar h-full w-full origin-left bg-gradient-to-r from-accent to-highlight"
                     style={{ transform: "scaleX(0.08)" }}
                   />
                 </div>
@@ -1102,7 +1097,7 @@ export function ScrollExperience({
                       onClick={() => scrollToProcessStage(idx)}
                       data-active={idx === 0 ? "true" : "false"}
                       aria-label={`Jump to stage ${s.number}: ${s.title}`}
-                      className="js-stage-dot h-2 w-2 cursor-pointer rounded-full bg-white/25 transition-all hover:bg-white/60 data-[active=true]:w-6 data-[active=true]:bg-[#8c92ff]"
+                      className="js-stage-dot h-2 w-2 cursor-pointer rounded-full bg-white/25 transition-all hover:bg-white/60 data-[active=true]:w-6 data-[active=true]:bg-highlight"
                     />
                   ))}
                 </div>
@@ -1117,15 +1112,15 @@ export function ScrollExperience({
           ================================================================= */}
       <section
         id="problem"
-        className="relative flex min-h-screen flex-col justify-center overflow-hidden border-b border-white/[0.06] bg-[#03040c]/60 py-24 lg:py-0"
+        className="relative flex min-h-screen flex-col justify-center overflow-hidden border-b border-border bg-canvas/85 py-24 lg:py-0"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-[-8%] top-[14%] h-[420px] w-[420px] rounded-full bg-rose-500/10 blur-[140px]"
+          className="pointer-events-none absolute right-[-8%] top-[14%] h-[420px] w-[420px] rounded-full bg-missing-bg blur-[140px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-[8%] left-[-6%] h-[380px] w-[380px] rounded-full bg-[#6e6bff]/14 blur-[130px]"
+          className="pointer-events-none absolute bottom-[8%] left-[-6%] h-[380px] w-[380px] rounded-full bg-accent/14 blur-[140px]"
         />
 
         {/* Floating disorganised request shards */}
@@ -1145,7 +1140,7 @@ export function ScrollExperience({
         <div className="js-problem-stage relative z-20 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="js-problem-heading mb-14 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9ea4ff]">
+              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-highlight">
                 The problem
               </p>
               <h2 className="mt-3 text-3xl font-medium leading-[1.06] tracking-[-0.03em] text-white sm:text-[3.5rem]">
@@ -1171,7 +1166,7 @@ export function ScrollExperience({
             >
               <path
                 d="M 120 28 C 260 6, 360 36, 450 20 C 540 4, 650 36, 780 18"
-                stroke="rgba(164, 174, 240, 0.5)"
+                stroke="var(--border-highlight)"
                 strokeWidth="1.3"
                 className="animate-connector-flow"
               />
@@ -1184,7 +1179,7 @@ export function ScrollExperience({
                   key={card.title}
                   className={cn(
                     `js-problem-card-${i}`,
-                    "flex h-full flex-col justify-between rounded-[24px] border border-white/[0.14] bg-[#070916]/95 p-7 shadow-[0_24px_56px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl will-change-transform",
+                    "flex h-full flex-col justify-between rounded-[24px] border border-border-strong bg-surface/95 p-7 shadow-[var(--shadow-card)] backdrop-blur-xl will-change-transform",
                   )}
                 >
                   <div>
@@ -1223,11 +1218,11 @@ export function ScrollExperience({
           ================================================================= */}
       <section
         id="features"
-        className="relative flex min-h-screen scroll-mt-0 flex-col justify-center overflow-hidden border-b border-white/[0.06] bg-[#040610]/70 py-24 lg:py-0"
+        className="relative flex min-h-screen scroll-mt-0 flex-col justify-center overflow-hidden border-b border-border bg-canvas/90 py-24 lg:py-0"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-[8%] top-[24%] z-0 h-[420px] w-[420px] rounded-full bg-[#4a80ff]/14 blur-[130px]"
+          className="pointer-events-none absolute right-[8%] top-[24%] z-0 h-[420px] w-[420px] rounded-full bg-accent/14 blur-[140px]"
         />
 
         <div className="relative z-20 isolate mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -1236,14 +1231,14 @@ export function ScrollExperience({
             <div className="relative z-20 min-w-0 lg:col-span-7">
               <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#a6abff]">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-highlight">
                     Core Capabilities
                   </p>
                   <h2 className="mt-2.5 text-3xl font-medium leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.65rem] xl:text-[2.85rem]">
                     Seven tools built to protect your scope.
                   </h2>
                 </div>
-                <span className="js-feat-counter hidden shrink-0 font-mono text-sm tabular-nums text-[#c5c8ff] lg:inline">
+                <span className="js-feat-counter hidden shrink-0 font-mono text-sm tabular-nums text-ink-highlight lg:inline">
                   01 / 07
                 </span>
               </div>
@@ -1256,15 +1251,15 @@ export function ScrollExperience({
                       className={cn(
                         "js-feat-card relative z-20 flex flex-col justify-between rounded-[24px] p-5 shadow-[0_22px_50px_-24px_rgba(0,0,0,0.9)] transition-all duration-300 lg:w-[340px] lg:shrink-0 xl:w-[360px]",
                         idx === 0
-                          ? "violet-active-card border border-[#9ea4ff]/50 opacity-100"
-                          : "border border-white/[0.1] bg-[#070916] opacity-100 lg:opacity-75",
+                          ? "violet-active-card border border-border-highlight opacity-100"
+                          : "border border-border bg-card opacity-100 lg:opacity-75",
                       )}
                     >
                       <FeatureVisual kind={feat.kind} />
 
                       <div className="mt-5 space-y-2.5">
                         <div className="flex items-center justify-between font-mono text-[11px]">
-                          <span className="text-[#d0d3ff]">{feat.number}</span>
+                          <span className="text-ink-highlight">{feat.number}</span>
                           <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] text-ink-secondary">
                             {feat.tag}
                           </span>
@@ -1272,7 +1267,7 @@ export function ScrollExperience({
                         <h3 className="text-lg font-medium leading-snug tracking-[-0.015em] text-white">
                           {feat.title}
                         </h3>
-                        <p className="text-xs leading-relaxed text-[#bcc3de]">
+                        <p className="text-xs leading-relaxed text-ink-secondary">
                           {feat.description}
                         </p>
                       </div>
@@ -1284,7 +1279,7 @@ export function ScrollExperience({
               <div className="mt-7 hidden items-center gap-4 lg:flex">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.1]">
                   <div
-                    className="js-feat-bar h-full w-full origin-left bg-gradient-to-r from-[#5a8dff] to-[#827eff]"
+                    className="js-feat-bar h-full w-full origin-left bg-gradient-to-r from-accent to-highlight"
                     style={{ transform: "scaleX(0.08)" }}
                   />
                 </div>
@@ -1296,7 +1291,7 @@ export function ScrollExperience({
                       onClick={() => scrollToFeature(idx)}
                       data-active={idx === 0 ? "true" : "false"}
                       aria-label={`Jump to feature ${f.number}: ${f.title}`}
-                      className="js-feat-dot h-2 w-2 cursor-pointer rounded-full bg-white/25 transition-all hover:bg-white/60 data-[active=true]:w-6 data-[active=true]:bg-[#8c92ff]"
+                      className="js-feat-dot h-2 w-2 cursor-pointer rounded-full bg-white/25 transition-all hover:bg-white/60 data-[active=true]:w-6 data-[active=true]:bg-highlight"
                     />
                   ))}
                 </div>
@@ -1305,7 +1300,7 @@ export function ScrollExperience({
 
             {/* Right: Dedicated open visual stage for the morphing 3D particle sphere */}
             <div className="js-feature-visual-slot hidden h-[520px] lg:col-span-5 lg:flex lg:flex-col lg:items-center lg:justify-end">
-              <p className="relative z-20 rounded-full border border-white/[0.1] bg-[#060816]/85 px-3.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#b8bbff] backdrop-blur-md">
+              <p className="relative z-20 rounded-full border border-border bg-surface/90 px-3.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-highlight backdrop-blur-md">
                 Scroll to morph intelligence core
               </p>
             </div>
@@ -1318,17 +1313,17 @@ export function ScrollExperience({
           ================================================================= */}
       <section
         id="showcase"
-        className="relative z-20 overflow-hidden border-b border-white/[0.06] bg-[#03040b]/70 py-28 sm:py-36"
+        className="relative z-20 overflow-hidden border-b border-border bg-canvas py-28 sm:py-36"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[540px] w-[780px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#6e6bff]/14 blur-[150px]"
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[540px] w-[780px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/12 blur-[160px]"
         />
 
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="js-showcase-heading mb-14 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#9ea4ff]">
+              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-highlight">
                 Product Showcase
               </p>
               <h2 className="mt-3 text-3xl font-medium leading-[1.08] tracking-[-0.03em] text-white sm:text-[3.25rem]">
@@ -1348,7 +1343,7 @@ export function ScrollExperience({
               <span>Original client request anchored beside every quote</span>
             </div>
             <div className="js-showcase-callout-right glass-panel inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs text-ink-secondary">
-              <Sparkles className="h-3.5 w-3.5 text-[#9ea4ff]" />
+              <Sparkles className="h-3.5 w-3.5 text-highlight" />
               <span>Live interactive preview — real components</span>
             </div>
           </div>
@@ -1362,81 +1357,60 @@ export function ScrollExperience({
       </section>
 
       {/* =================================================================
-          ACT VI — FINAL CINEMATIC 3D FINALE (Sphere returns front-center!)
+          ACT VI — CLEAN FINAL CTA SECTION (no particles, no overlapping layers)
           ================================================================= */}
       <section
         id="cta"
-        className="relative z-20 flex min-h-[88vh] flex-col items-center justify-center overflow-hidden px-4 py-24 sm:px-6 lg:px-8"
+        className="relative z-20 isolate w-full overflow-hidden border-t border-border bg-canvas px-4 py-24 sm:px-6 sm:py-28 lg:px-8 lg:py-32"
       >
         <div
           aria-hidden="true"
-          className="cta-nebula pointer-events-none absolute inset-0 opacity-80"
+          className="cta-nebula pointer-events-none absolute inset-0 -z-10 opacity-75"
         />
-        <div
-          aria-hidden="true"
-          className="js-cta-artwork pointer-events-none absolute inset-0 flex items-center justify-center opacity-30 mix-blend-screen"
-        >
-          <div className="relative h-[560px] w-[760px]">
+
+        <div className="js-cta-content mx-auto flex w-full max-w-4xl flex-col items-center gap-10 text-center sm:gap-12">
+          {/* Visually centered, properly framed final image — strictly contained */}
+          <div className="relative aspect-[4/3] w-full max-w-[460px] overflow-hidden rounded-3xl border border-border bg-canvas shadow-[var(--shadow-elevated)]">
             <Image
               src="/images/briefready-obsidian-3d.jpg"
-              alt=""
+              alt="BriefReady structured project brief visualization"
               fill
-              sizes="65vw"
-              className="object-cover"
+              sizes="(min-width: 640px) 460px, 100vw"
+              className="object-cover object-center"
             />
           </div>
-        </div>
 
-        {/* Floating glass document sheets rising into place on scroll */}
-        <div
-          aria-hidden="true"
-          className="js-cta-sheet glass-panel pointer-events-none absolute left-[8%] top-[24%] hidden rounded-2xl px-4 py-3 lg:block"
-        >
-          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-confirmed-ink">
-            Confirmed Scope
-          </p>
-          <p className="mt-0.5 text-xs text-white">Exact quotes linked</p>
-        </div>
-        <div
-          aria-hidden="true"
-          className="js-cta-sheet glass-panel pointer-events-none absolute bottom-[22%] right-[8%] hidden rounded-2xl px-4 py-3 lg:block"
-        >
-          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#b8bbff]">
-            12-Section Brief
-          </p>
-          <p className="mt-0.5 text-xs text-white">Ready to copy &amp; ship</p>
-        </div>
+          <div className="flex max-w-2xl flex-col items-center">
+            <p className="inline-flex items-center gap-2 rounded-full border border-accent-border bg-accent-soft px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-highlight">
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-highlight shadow-[0_0_8px_var(--highlight)]"
+                aria-hidden="true"
+              />
+              Kickoff with confidence
+            </p>
 
-        <div className="js-cta-content relative z-10 mx-auto max-w-3xl text-center">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[#969cff]/35 bg-[#6e6bff]/15 px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#d0d3ff] backdrop-blur-md">
-            <span
-              className="h-1.5 w-1.5 rounded-full bg-[#8e95ff] shadow-[0_0_8px_#8e95ff]"
-              aria-hidden="true"
-            />
-            Kickoff with confidence
-          </p>
+            <h2 className="mt-6 text-[2.25rem] font-medium leading-[1.06] tracking-[-0.035em] text-white sm:text-[3.5rem] lg:text-[4.25rem]">
+              Start Every Project
+              <br />
+              <span className="bg-gradient-to-r from-white via-ink-highlight to-highlight bg-clip-text text-transparent">
+                With Clarity.
+              </span>
+            </h2>
 
-          <h2 className="mt-6 text-[2.5rem] font-medium leading-[1.04] tracking-[-0.035em] text-white sm:text-[4rem] lg:text-[4.6rem]">
-            Start Every Project
-            <br />
-            <span className="bg-gradient-to-r from-white via-[#d6d9ff] to-[#8e95ff] bg-clip-text text-transparent">
-              With Clarity.
-            </span>
-          </h2>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-ink-secondary sm:text-lg">
+              Turn unclear client conversations into structured, evidence-backed
+              project briefs.
+            </p>
 
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-[#cfd4f0] sm:text-lg">
-            Turn unclear client conversations into structured, evidence-backed
-            project briefs.
-          </p>
-
-          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              href="/workspace"
-              className="inline-flex h-13 items-center gap-2.5 rounded-full bg-white px-8 text-[15px] font-semibold text-[#0a0c1d] shadow-[0_14px_38px_-10px_rgba(255,255,255,0.55)] transition-all hover:-translate-y-0.5 hover:bg-[#eef0ff]"
-            >
-              <span>Get Started with BriefReady</span>
-              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                href="/workspace"
+                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-white px-8 text-[15px] font-semibold text-ink-inverse shadow-[0_14px_38px_-10px_rgba(255,255,255,0.4)] transition-all hover:-translate-y-0.5 hover:bg-ink-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/70 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              >
+                <span>Get Started with BriefReady</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>

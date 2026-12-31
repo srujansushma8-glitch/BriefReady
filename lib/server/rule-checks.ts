@@ -9,6 +9,7 @@ import type {
 import {
   findExactQuote,
   findVagueDesignMatch,
+  inspectQuoteContext,
 } from "@/lib/server/evidence-verifier";
 
 const PRIORITY_ORDER: Record<PriorityLevel, number> = {
@@ -44,7 +45,7 @@ const DESIGN_REFERENCE_PATTERN =
   /\b(?:figma|brand guideline|brand guide|style guide|design system|wireframe|mockup|https?:\/\/|reference site|example site|inspiration link)\b/i;
 
 const MULTI_ROLE_PORTAL_PATTERN =
-  /\b(?:management system|college management|school management|hospital management|clinic management|erp|crm|saas|portal|admin(?:istrator)? panel|dashboard|students?|faculty|teachers?|professors?|patients?|doctors?|physicians?|nurses?|employees?|staff|vendors?|drivers?|appointments?|attendance|exam(?:ination)? results?|grades?|study materials?|medical records?|health records?)\b/i;
+  /\b(?:management system|college management|school management|hospital management|clinic management|erp|crm|saas|portal|admin(?:istrator)?s?|admin(?:istrator)? panel|dashboard|students?|faculty|teachers?|professors?|patients?|doctors?|physicians?|nurses?|employees?|staff|vendors?|drivers?|appointments?|attendance|exam(?:ination)? results?|grades?|study materials?|medical records?|health records?)\b/i;
 
 const AUTH_ROLES_MENTIONED_PATTERN =
   /\b(?:login|log in|sign[- ]in|sign[- ]up|oauth|sso|password|role[- ]based|rbac|permissions?|access control|two[- ]factor|2fa|mfa|no login|without login|public access|no authentication|guest[- ]only)\b/i;
@@ -90,7 +91,7 @@ const GENERIC_BUSINESS_TYPE_PATTERN =
   /\b(?:for|of)\s+(?:my|our|a|the)\s+(?:business|company|shop|store|startup|agency|firm)\b(?!\s+(?:portfolio|bakery|clothing|dental|clinic|hospital|college|school|restaurant|salon|gym|hotel|accounting))/i;
 
 const SPECIFIC_BUSINESS_DOMAIN_PATTERN =
-  /\b(?:bakery|clothing|fashion|apparel|restaurant|cafe|food|dental|clinic|hospital|healthcare|medical|college|school|university|education|accounting|legal|real estate|salon|gym|fitness|hotel|travel|logistics|pharmacy|grocery|jewellery|jewelry|electronics|furniture|auto|car|portfolio)\b/i;
+  /\b(?:bakery|clothing|fashion|apparel|restaurant|cafe|food|dental|clinic|hospital|healthcare|medical|college|school|university|education|accounting|legal|real estate|salon|gym|fitness|hotel|travel|logistics|pharmacy|grocery|jewellery|jewelry|electronics|furniture|auto|car|portfolio|service providers?|marketplace|consulting|freelanc\w*)\b/i;
 
 const EXPLICIT_AUDIENCE_PATTERN =
   /\b(?:customers?|users?|students?|patients?|doctors?|physicians?|nurses?|faculty|teachers?|professors?|staff|employees?|admins?|administrators?|members?|clients?|shoppers?|buyers?|sellers?|vendors?|drivers?|guests?|visitors?|parents?|teams?|managers?|public|subscribers?)\b/i;
@@ -174,6 +175,170 @@ function hasSemanticOverlap(
 const QUESTION_GENERAL_TIMELINE_PATTERN =
   /\b(?:target launch|when would you like to launch|what is the deadline|target timeline|project timeline|expected completion date|completion date)\b/i;
 
+const CLIENT_PROVIDED_ASSETS_PATTERN =
+  /\b(?:we will provide|we'll provide|i will provide|i'll provide|client will provide|client provides|we'?ll supply|we will supply|i will supply|our team (?:will provide|provides|handles|supplies)|we have (?:the )?(?:content|copy|photos|images|descriptions|assets))\b/i;
+
+const ASSET_TIMING_SPECIFIED_PATTERN =
+  /\b(?:assets? (?:are|is) ready|content is ready|photos? (?:are|is) ready|images? (?:are|is) ready|ready now|already have (?:all )?(?:the )?(?:assets?|images?|photos?|descriptions?|content)|before kick[- ]?off|by (?:monday|tuesday|wednesday|thursday|friday|next week|this week|\d)|on \d|within \d+\s+(?:days?|weeks?|months?)|in \d+\s+(?:days?|weeks?|months?)|20\d{2})\b/i;
+
+const ASSET_TIMING_DECISION_PATTERN =
+  /\b(?:when will .*?(?:assets?|images?|photos?|descriptions?|content|copy|materials?)|(?:asset|content|images?|photos?|descriptions?) (?:delivery|readiness|timing|availability|schedule))\b/i;
+
+const NON_BUILDABLE_CATEGORY_PATTERN =
+  /\b(?:timeline|budget|content\s*&\s*assets|client\s+responsibility|context|acceptance\s+criteria|design|constraint|out\s+of\s+scope|policy|compliance)\b/i;
+
+const NON_BUILDABLE_TITLE_PATTERN =
+  /\b(?:deadline|launch date|target date|timeline|duration|budget|cost|provide (?:product )?(?:images|photos|descriptions|content|copy|assets)|client[- ]provided|modern (?:design|look|style)|visual (?:design|style)|audience|business type|project type)\b/i;
+
+const DELIVERABLE_STOPWORDS = new Set([
+  "the", "and", "for", "with", "from", "able", "can", "will", "should",
+  "feature", "module", "functionality", "capability", "system", "flow",
+  "page", "pages", "view", "views", "support", "allow", "users", "user",
+  "customers", "customer", "items", "item", "online", "build", "create",
+]);
+
+function extractDeliverableTokens(text: string): Set<string> {
+  return new Set(
+    normalizeText(text)
+      .split(" ")
+      .filter((t) => t.length >= 3 && !DELIVERABLE_STOPWORDS.has(t))
+      .map((t) => (t.length >= 5 && t.endsWith("s") ? t.slice(0, -1) : t)),
+  );
+}
+
+function isBuildableRequirement(req: RequirementItem): boolean {
+  if (req.status !== "confirmed" || !req.sourceQuote) return false;
+  if (NON_BUILDABLE_CATEGORY_PATTERN.test(req.category)) return false;
+  if (NON_BUILDABLE_TITLE_PATTERN.test(req.title)) return false;
+  if (CLIENT_PROVIDED_ASSETS_PATTERN.test(req.sourceQuote)) return false;
+  return true;
+}
+
+const GENERIC_QUALIFIER_TOKENS = new Set([
+  "admin",
+  "administrator",
+  "student",
+  "panel",
+  "portal",
+  "management",
+  "manage",
+  "download",
+  "viewing",
+  "view",
+  "display",
+  "placement",
+  "place",
+  "check",
+  "checking",
+]);
+
+function deliverableTokenMatches(token: string, targetTokens: Set<string>): boolean {
+  if (targetTokens.has(token)) return true;
+  // Simple prefix match for verb/gerund pairs (e.g. "browse" <-> "browsing", "order" <-> "ordering").
+  if (token.length >= 4) {
+    const root = token.endsWith("e") ? token.slice(0, -1) : token;
+    for (const candidate of targetTokens) {
+      if (candidate.startsWith(root) && Math.abs(candidate.length - root.length) <= 4) {
+        return true;
+      }
+      const cRoot = candidate.endsWith("e") ? candidate.slice(0, -1) : candidate;
+      if (root.startsWith(cRoot) && cRoot.length >= 4 && Math.abs(root.length - cRoot.length) <= 4) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Ensures every confirmed buildable requirement has a corresponding proposed
+ * deliverable without silently omitting items (e.g. admin order management)
+ * or duplicating already-represented deliverables.
+ */
+function ensureDeliverablesForConfirmedRequirements(
+  requirements: readonly RequirementItem[],
+  deliverables: readonly DeliverableItem[],
+  delIds: Set<string>,
+): DeliverableItem[] {
+  const next = [...deliverables];
+
+  for (const req of requirements) {
+    if (!isBuildableRequirement(req)) continue;
+
+    const reqTokens = extractDeliverableTokens(req.title);
+    const coreTokens = Array.from(reqTokens).filter(
+      (t) => !GENERIC_QUALIFIER_TOKENS.has(t),
+    );
+    const tokensToCheck = coreTokens.length > 0 ? coreTokens : Array.from(reqTokens);
+    const reqQuoteNorm = normalizeText(req.sourceQuote ?? "");
+
+    const alreadyCovered = next.some((del) => {
+      if (/^content integration$/i.test(del.category.trim())) return false;
+      if (normalizeText(del.title) === normalizeText(req.title)) return true;
+
+      const delTokens = extractDeliverableTokens(`${del.title} ${del.description}`);
+      if (tokensToCheck.length > 0) {
+        // Every core noun/object token must match so e.g. "Admin product management"
+        // NEVER suppresses missing "Admin order management"!
+        const allCoreMatched = tokensToCheck.every((tok) =>
+          deliverableTokenMatches(tok, delTokens),
+        );
+        if (allCoreMatched) return true;
+      }
+
+      // Only treat identical sourceQuote as coverage when core tokens also match.
+      if (
+        reqQuoteNorm.length >= 6 &&
+        del.sourceQuote &&
+        normalizeText(del.sourceQuote) === reqQuoteNorm &&
+        tokensToCheck.length > 0
+      ) {
+        const titleOnlyTokens = extractDeliverableTokens(del.title);
+        if (tokensToCheck.every((t) => deliverableTokenMatches(t, titleOnlyTokens))) {
+          return true;
+        }
+      }
+
+      return false;
+    });
+
+    if (!alreadyCovered) {
+      next.push({
+        id: uniqueId("rule-del", delIds),
+        title: req.title,
+        description: req.description,
+        category: req.category,
+        status: "confirmed",
+        sourceQuote: req.sourceQuote,
+      });
+    }
+  }
+
+  return next;
+}
+
+/**
+ * Extracts an affirmative, non-negated verbatim clause where the client
+ * commits to providing assets (e.g. "We will provide product images and descriptions").
+ */
+function findClientProvidedAssetsClause(originalRequest: string): string | null {
+  const sentences = originalRequest.split(/[.!?\n]+/);
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (!sentence || !CLIENT_PROVIDED_ASSETS_PATTERN.test(sentence)) continue;
+    if (
+      /\b(?:not|won't|will not|cannot|can't|maybe|perhaps|might|possibly|if possible|unsure)\b/i.test(
+        sentence,
+      )
+    ) {
+      continue;
+    }
+    const exact = findExactQuote(originalRequest, sentence);
+    if (exact) return exact;
+  }
+  return null;
+}
+
 type TopicBucket =
   | "payment"
   | "fulfilment"
@@ -182,6 +347,7 @@ type TopicBucket =
   | "branding"
   | "pages"
   | "content"
+  | "asset-timing"
   | "deadline-year"
   | "timeline-start"
   | "auth-roles"
@@ -199,6 +365,7 @@ const CORE_BUCKET_RULES: ReadonlyArray<readonly [TopicBucket, RegExp]> = [
   ["variants", VARIANTS_DECISION_PATTERN],
   ["inventory", INVENTORY_DECISION_PATTERN],
   ["pages", REQUIRED_PAGES_DECISION_PATTERN],
+  ["asset-timing", ASSET_TIMING_DECISION_PATTERN],
   ["content", CONTENT_OWNERSHIP_DECISION_PATTERN],
   ["deadline-year", DEADLINE_YEAR_DECISION_PATTERN],
   ["timeline-start", TIMELINE_START_DECISION_PATTERN],
@@ -604,11 +771,157 @@ function hasUnambiguousSinglePaymentMethod(originalRequest: string): boolean {
   return true;
 }
 
+const EXCLUSION_SENTENCE_PATTERN =
+  /\b(?:don'?t need|do not need|won'?t need|will not need|not needed|not required|no need for|skip|exclude|excluding|out of scope|without (?:a |an )?(?:mobile|ios|android|blog|chat|forum|payment|login|account))\b/i;
+
+const DEVELOPER_IMPLEMENTATION_QUESTION_PATTERN =
+  /\b(?:which (?:css|frontend|front[- ]end|backend|back[- ]end|javascript|state management) framework|react or (?:vue|angular|svelte)|rest or graphql|sql or nosql|postgres(?:ql)? or (?:mysql|mongo(?:db)?)|which database (?:engine|should we use)|folder structure|monorepo or polyrepo|which orm|prisma or drizzle)\b/i;
+
+const UNDECIDED_PAYMENT_CLAUSE_PATTERN =
+  /\b(?:not decided|haven'?t decided|have not decided|undecided|unsure|not sure|still deciding|tbd|tba|to be decided|to be confirmed|later|don'?t know|do not know|not finalised|not finalized|open to)\b/i;
+
+/**
+ * Returns true if `originalRequest` states an affirmative, non-negated,
+ * decided payment method (false when payment is unmentioned OR explicitly
+ * undecided such as "payment method is not decided yet").
+ */
+function hasDecidedPaymentMethod(originalRequest: string): boolean {
+  const re = new RegExp(PAYMENT_METHOD_PATTERN.source, "gi");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(originalRequest)) !== null) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const left = Math.max(
+      originalRequest.lastIndexOf(".", start),
+      originalRequest.lastIndexOf("!", start),
+      originalRequest.lastIndexOf("?", start),
+      originalRequest.lastIndexOf(";", start),
+      originalRequest.lastIndexOf("\n", start),
+    );
+    const after = originalRequest.slice(end);
+    const rightRel = after.search(/[.!?;\n]/);
+    const clause = originalRequest.slice(
+      left === -1 ? 0 : left + 1,
+      rightRel === -1 ? originalRequest.length : end + rightRel,
+    );
+    const isGenericPhrase =
+      /^(?:payment method|payment option|payment gateway|payment processor)s?$/i.test(
+        match[0].trim(),
+      );
+    if (
+      UNDECIDED_PAYMENT_CLAUSE_PATTERN.test(clause) ||
+      (isGenericPhrase && /\b(?:no|not|without|don'?t|do not|haven'?t|have not)\b/i.test(clause))
+    ) {
+      continue;
+    }
+    if (!/\b(?:no|not|without|don'?t|do not|won'?t|will not)\s+(?:need|want|require)?\s*$/i.test(originalRequest.slice(Math.max(0, start - 24), start))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true when `originalRequest` contains at least one affirmative
+ * (non-negated, non-excluded) mention matching `pattern`.
+ */
+function hasAffirmativePatternMatch(
+  originalRequest: string,
+  pattern: RegExp,
+): boolean {
+  const re = new RegExp(pattern.source, "gi");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(originalRequest)) !== null) {
+    const exact = findExactQuote(originalRequest, match[0]);
+    if (!exact) continue;
+    const flags = inspectQuoteContext(originalRequest, exact);
+    // Also check trailing exclusion phrases like "mobile app is not required".
+    const after = originalRequest.slice(
+      match.index + match[0].length,
+      match.index + match[0].length + 40,
+    );
+    const rightEnd = after.search(/[.!?;\n]/);
+    const afterClause = rightEnd === -1 ? after : after.slice(0, rightEnd);
+    const trailingExcluded =
+      /^\s*(?:is|are)?\s*(?:not\s+(?:needed|required|necessary|in\s+scope)|out\s+of\s+scope|excluded)\b/i.test(
+        afterClause,
+      );
+    if (!flags.hasNegation && !trailingExcluded) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasAffirmativeMobileAppRequest(originalRequest: string): boolean {
+  return hasAffirmativePatternMatch(originalRequest, MOBILE_APP_PATTERN);
+}
+
+function hasAffirmativeSpecificProjectType(originalRequest: string): boolean {
+  return hasAffirmativePatternMatch(originalRequest, SPECIFIC_PROJECT_TYPE_PATTERN);
+}
+
+/**
+ * Extracts explicit exclusion sentences mentioning a mobile application
+ * (e.g. "We don't need a mobile application right now.").
+ */
+function findExplicitExclusionClauses(originalRequest: string): string[] {
+  const clauses: string[] = [];
+  const sentences = originalRequest.split(/[.!?\n]+/);
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (sentence.length < 8) continue;
+    if (!EXCLUSION_SENTENCE_PATTERN.test(sentence)) continue;
+    const exact = findExactQuote(originalRequest, sentence.replace(/[.!?\n]+$/, ""));
+    if (exact) {
+      clauses.push(exact);
+    }
+  }
+  return clauses;
+}
+
+/**
+ * Preserves explicit client exclusions verbatim in `projectBrief.outOfScope`
+ * (e.g. "We don't need a mobile application right now").
+ */
+function ensureExplicitExclusionsInOutOfScope(
+  currentOutOfScope: string,
+  originalRequest: string,
+): string {
+  const exclusions = findExplicitExclusionClauses(originalRequest);
+  if (exclusions.length === 0) return currentOutOfScope;
+
+  // Focus on explicit feature/scope exclusions (avoid unrelated sentences like "COD is not required"
+  // only if already captured verbatim).
+  const missing = exclusions.filter((clause) => {
+    const lowerClause = clause.toLowerCase();
+    const lowerCurrent = currentOutOfScope.toLowerCase();
+    if (lowerCurrent.includes(lowerClause)) return false;
+    // Also check if mobile exclusion is already summarized in outOfScope.
+    if (
+      MOBILE_APP_PATTERN.test(clause) &&
+      /\bmobile\s+app(?:lication)?\b/i.test(currentOutOfScope)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  if (missing.length === 0) return currentOutOfScope;
+
+  const isEmpty =
+    !currentOutOfScope.trim() ||
+    /^not (?:explicitly )?specified|^none\b/i.test(currentOutOfScope.trim());
+  const formatted = missing.map((c) => `Explicitly excluded: "${c}".`).join(" ");
+  return isEmpty ? formatted : `${currentOutOfScope.trim()} ${formatted}`;
+}
+
 /**
  * Drops objectively already-answered generic questions/decisions (e.g. asking
- * "Which mobile platform?" when both iOS and Android are explicitly stated, or
- * asking which payment method to use when one unambiguous non-negated method
- * is stated), while never removing useful follow-up questions.
+ * "Which mobile platform?" when both iOS and Android are explicitly stated OR
+ * when a mobile app is explicitly excluded, or asking which payment method to
+ * use when one unambiguous non-negated method is stated), while never removing
+ * useful follow-up questions.
  */
 function pruneAlreadyAnsweredDecisions(
   decisions: readonly MissingDecision[],
@@ -618,11 +931,15 @@ function pruneAlreadyAnsweredDecisions(
     /\b(?:both\s+(?:ios\s+and\s+android|android\s+and\s+ios)|ios\s+and\s+android|android\s+and\s+ios)\b/i.test(
       originalRequest,
     );
+  const mobileExcluded =
+    findExplicitExclusionClauses(originalRequest).some((c) =>
+      MOBILE_APP_PATTERN.test(c),
+    ) && !hasAffirmativeMobileAppRequest(originalRequest);
   const unambiguousPayment = hasUnambiguousSinglePaymentMethod(originalRequest);
 
   return decisions.filter((decision) => {
     const bucket = getDecisionBucket(decision);
-    if (explicitBothMobile && bucket === "platforms") {
+    if ((explicitBothMobile || mobileExcluded) && bucket === "platforms") {
       return false;
     }
     if (unambiguousPayment && bucket === "payment") {
@@ -635,6 +952,67 @@ function pruneAlreadyAnsweredDecisions(
       if (isGenericSelection && !PAYMENT_FOLLOW_UP_PATTERN.test(combined)) {
         return false;
       }
+    }
+    return true;
+  });
+}
+
+/**
+ * Removes clarification questions that contradict explicit exclusions, repeat
+ * facts already stated in the request, or ask clients to pick developer-owned
+ * technical implementation details.
+ */
+function pruneIrrelevantQuestions(
+  questions: readonly ClientQuestion[],
+  originalRequest: string,
+): ClientQuestion[] {
+  const mobileExcluded =
+    findExplicitExclusionClauses(originalRequest).some((c) =>
+      MOBILE_APP_PATTERN.test(c),
+    ) && !hasAffirmativeMobileAppRequest(originalRequest);
+  const explicitBothMobile =
+    /\b(?:both\s+(?:ios\s+and\s+android|android\s+and\s+ios)|ios\s+and\s+android|android\s+and\s+ios)\b/i.test(
+      originalRequest,
+    );
+  const hasClientAssets = findClientProvidedAssetsClause(originalRequest) !== null;
+  const hasSpecificDomain = SPECIFIC_BUSINESS_DOMAIN_PATTERN.test(originalRequest);
+  const unambiguousPayment = hasUnambiguousSinglePaymentMethod(originalRequest);
+
+  return questions.filter((q) => {
+    const qText = `${q.relatedTopic} ${q.question}`;
+    if (
+      (mobileExcluded || explicitBothMobile) &&
+      (PLATFORM_DECISION_PATTERN.test(qText) ||
+        /\bmobile\s+app(?:lication)?\b.*\b(?:launch|support|platform|ios|android)\b/i.test(
+          q.question,
+        ))
+    ) {
+      return false;
+    }
+    if (
+      hasClientAssets &&
+      /\bwho will (?:provide|supply|write|own)\b/i.test(q.question) &&
+      /\b(?:content|copy|images?|photos?|descriptions?|assets?)\b/i.test(
+        q.question,
+      )
+    ) {
+      return false;
+    }
+    if (
+      hasSpecificDomain &&
+      /\bwhat type of business or industry\b/i.test(q.question)
+    ) {
+      return false;
+    }
+    if (
+      unambiguousPayment &&
+      PAYMENT_SELECTION_QUESTION_PATTERN.test(q.question) &&
+      !PAYMENT_FOLLOW_UP_PATTERN.test(qText)
+    ) {
+      return false;
+    }
+    if (DEVELOPER_IMPLEMENTATION_QUESTION_PATTERN.test(q.question)) {
+      return false;
     }
     return true;
   });
@@ -678,16 +1056,149 @@ function deduplicateQuestions(
  * Adds relevant missing requirements, decisions, and prioritised client
  * questions without duplicating items already produced by Gemini.
  */
+const MOBILE_RESPONSIVENESS_PATTERN =
+  /\b(?:mobile[- ]responsive|mobile[- ]friendly|responsive (?:design|website|web site|layout|web app|ui)|works? on (?:both )?(?:mobile|phones? and desktops?)|mobile and desktop)\b/i;
+
+const ADMIN_ACTOR_PATTERN = /\b(?:administrators?|admins?)\b/gi;
+const ADMIN_MODIFIER_NEXT_WORD =
+  /^(?:dashboard|panel|portal|interface|view|page|console|area|section|controls?|tools?|settings?|screen)$/i;
+
+function hasExplicitAdminActor(originalRequest: string): boolean {
+  const re = new RegExp(ADMIN_ACTOR_PATTERN.source, "gi");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(originalRequest)) !== null) {
+    const after = originalRequest.slice(
+      match.index + match[0].length,
+      match.index + match[0].length + 24,
+    );
+    const nextWord = after.match(/^\s+([a-zA-Z]+)/)?.[1] ?? "";
+    if (!nextWord || !ADMIN_MODIFIER_NEXT_WORD.test(nextWord)) {
+      const snippet = originalRequest.slice(
+        Math.max(0, match.index - 24),
+        match.index + match[0].length,
+      );
+      if (!/\b(?:no|not|without|never)\s+$/i.test(snippet.replace(match[0], ""))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Ensures explicitly stated user groups (e.g. customers and admin actors)
+ * appear in `projectBrief.targetAudience` without treating feature modifiers
+ * like "admin dashboard" as confirmed administrators.
+ */
+function ensureExplicitTargetAudience(
+  currentAudience: string,
+  originalRequest: string,
+): string {
+  const missingGroups: string[] = [];
+  const hasCustomer =
+    /\bcustomers?\b/i.test(originalRequest) &&
+    !/\bno\s+customers?\b/i.test(originalRequest);
+  const hasServiceProviders =
+    /\bservice providers?\b/i.test(originalRequest) &&
+    !/\bno\s+service providers?\b/i.test(originalRequest);
+  const hasClients =
+    /\bclients?\b/i.test(originalRequest) &&
+    !/\bno\s+clients?\b/i.test(originalRequest) &&
+    !/\bclient\s+(?:project\s+)?request\b/i.test(originalRequest);
+  const hasAdmin = hasExplicitAdminActor(originalRequest);
+
+  const lowerAudience = currentAudience.toLowerCase();
+  if (hasCustomer && !/\bcustomers?\b/.test(lowerAudience)) {
+    missingGroups.push("customers");
+  }
+  if (hasServiceProviders && !/\bservice providers?\b/.test(lowerAudience)) {
+    missingGroups.push("service providers");
+  }
+  if (
+    hasClients &&
+    !hasCustomer &&
+    !/\bclients?\b/.test(lowerAudience)
+  ) {
+    missingGroups.push("clients");
+  }
+  if (hasAdmin && !/\b(?:administrators?|admins?)\b/.test(lowerAudience)) {
+    missingGroups.push("administrators");
+  }
+
+  if (missingGroups.length === 0) return currentAudience;
+
+  const isEmpty =
+    !currentAudience.trim() || /^not (?:explicitly )?specified/i.test(currentAudience.trim());
+
+  if (isEmpty) {
+    const cap = missingGroups.map((g) => g[0].toUpperCase() + g.slice(1));
+    if (cap.length === 1) return `${cap[0]}.`;
+    return `${cap.slice(0, -1).join(", ")} and ${cap[cap.length - 1]}.`;
+  }
+
+  // Merge cleanly without duplicating existing phrasing or losing inferred notes.
+  const base = currentAudience.trim().replace(/\.$/, "");
+  return `${base} (also explicitly mentioned: ${missingGroups.join(" and ")}).`;
+}
+
+/**
+ * Ensures explicitly requested, non-negated, non-hedged mobile responsiveness
+ * appears in `projectBrief.technicalConstraints` with its exact verbatim quote.
+ */
+function ensureMobileResponsivenessConstraint(
+  currentConstraints: string,
+  originalRequest: string,
+): string {
+  const match = originalRequest.match(MOBILE_RESPONSIVENESS_PATTERN);
+  if (!match) return currentConstraints;
+
+  const exactQuote = findExactQuote(originalRequest, match[0]);
+  if (!exactQuote) return currentConstraints;
+
+  const flags = inspectQuoteContext(originalRequest, exactQuote);
+  if (flags.hasNegation || flags.hasUncertainty || flags.hasConditional) {
+    return currentConstraints;
+  }
+
+  const alreadyMentioned =
+    /\b(?:mobile[- ]responsive|mobile[- ]friendly|responsive|mobile and desktop)\b/i.test(
+      currentConstraints,
+    );
+  const isEmpty =
+    !currentConstraints.trim() || /^not specified/i.test(currentConstraints.trim());
+
+  if (alreadyMentioned && !isEmpty) {
+    return currentConstraints;
+  }
+
+  const note = `Mobile responsiveness required ("${exactQuote}").`;
+  return isEmpty ? note : `${currentConstraints.trim()} ${note}`;
+}
+
 export function applyRuleBasedChecks(
   analysis: BriefAnalysis,
   originalRequest: string,
 ): BriefAnalysis {
   const requirements: RequirementItem[] = [...analysis.requirements];
+  const deliverables: DeliverableItem[] = [...analysis.deliverables];
   const missingDecisions: MissingDecision[] = [...analysis.missingDecisions];
   const clientQuestions: ClientQuestion[] = [...analysis.clientQuestions];
   let timelineNotes = analysis.projectBrief.timelineNotes;
+  const targetAudience = ensureExplicitTargetAudience(
+    analysis.projectBrief.targetAudience,
+    originalRequest,
+  );
+  const technicalConstraints = ensureMobileResponsivenessConstraint(
+    analysis.projectBrief.technicalConstraints,
+    originalRequest,
+  );
+  const outOfScope = ensureExplicitExclusionsInOutOfScope(
+    analysis.projectBrief.outOfScope,
+    originalRequest,
+  );
 
   const reqIds = new Set(requirements.map((r) => r.id));
+  const delIds = new Set(deliverables.map((d) => d.id));
   const decIds = new Set(missingDecisions.map((d) => d.id));
   const qIds = new Set(clientQuestions.map((q) => q.id));
 
@@ -706,7 +1217,7 @@ export function applyRuleBasedChecks(
     !isEducationDomain || hasOnlineOrdering;
 
   // Rule 1: Online ordering mentioned → check payment method.
-  if (hasOnlineOrdering && !PAYMENT_METHOD_PATTERN.test(originalRequest)) {
+  if (hasOnlineOrdering && !hasDecidedPaymentMethod(originalRequest)) {
     if (!hasSemanticOverlap(reqTexts(), ["payment"], 1)) {
       requirements.push({
         id: uniqueId("rule-req", reqIds),
@@ -776,13 +1287,13 @@ export function applyRuleBasedChecks(
         question:
           "Will online orders support delivery, in-store pickup, shipping, or a combination?",
         whyItMatters:
-          "This directly shapes checkout complexity, shipping/delivery fee calculation, address validation, and operational notifications.",
+          "Clarifying the fulfilment approach is an unspecified decision (shipping rates, delivery zones, and carrier integrations are only relevant if delivery/shipping is chosen, and were not assumed as requested).",
         impact: "high",
         optionsToConsider: [
           "Pickup only",
-          "Local delivery only (with defined zones/fees)",
+          "Local delivery (zones/fees to confirm if selected)",
           "Both pickup and delivery",
-          "Carrier shipping",
+          "Carrier shipping (rates/provider to confirm if selected)",
         ],
       });
     }
@@ -791,10 +1302,10 @@ export function applyRuleBasedChecks(
       clientQuestions.push({
         id: uniqueId("rule-q", qIds),
         question:
-          "Should online orders support delivery, pickup, or both—and are there specific delivery zones, fees, or time slots?",
+          "Should online orders support delivery, pickup, or both? (If delivery or shipping is needed, please note whether rates, zones, or carrier integrations are in scope.)",
         priority: "high",
         context:
-          "Online ordering was mentioned without clarifying how orders reach customers.",
+          "Online ordering was mentioned without specifying fulfilment; shipping configuration details are optional decisions rather than confirmed requirements.",
         relatedTopic: "Payment & Delivery",
       });
     }
@@ -1073,7 +1584,16 @@ export function applyRuleBasedChecks(
           findVagueDesignMatch(r.sourceQuote) !== null,
       );
 
-      if (!hasUnclearVagueWithQuote) {
+      const hasConfirmedDesignPreference = requirements.some(
+        (r) =>
+          r.status === "confirmed" &&
+          /\bpreferences?\b/i.test(`${r.category} ${r.title}`) &&
+          r.sourceQuote !== null &&
+          (r.sourceQuote.toLowerCase().includes(exactDesignPhrase.toLowerCase()) ||
+            exactDesignPhrase.toLowerCase().includes(r.sourceQuote.toLowerCase())),
+      );
+
+      if (!hasUnclearVagueWithQuote && !hasConfirmedDesignPreference) {
         const unquotedUnclearDesignIdx = requirements.findIndex(
           (r) =>
             r.status === "unclear" &&
@@ -1109,7 +1629,7 @@ export function applyRuleBasedChecks(
         id: uniqueId("rule-q", qIds),
         question:
           "Could you share 2–3 reference sites or any existing brand guidelines to clarify what the desired look and feel means to you?",
-        priority: "medium",
+        priority: "low",
         context:
           "Subjective design words were used without concrete visual references or acceptance criteria.",
         relatedTopic: "Acceptance Criteria",
@@ -1117,40 +1637,157 @@ export function applyRuleBasedChecks(
     }
   }
 
+  // Rule 3b: Client explicitly committed to providing assets (e.g.
+  // "We will provide product images and descriptions.") → record as confirmed
+  // client responsibility, remove conflicting "missing ownership" items, and
+  // ask ONLY about delivery timing if unknown.
+  const clientAssetsClause = findClientProvidedAssetsClause(originalRequest);
+  if (clientAssetsClause) {
+    // Drop any conflicting missing "who will provide content/assets" items.
+    for (let i = requirements.length - 1; i >= 0; i -= 1) {
+      const r = requirements[i];
+      if (
+        r.status === "missing" &&
+        /\b(?:content|copy|images?|photos?|descriptions?|assets?)\b/i.test(
+          `${r.category} ${r.title}`,
+        ) &&
+        /\b(?:provider|ownership|owner|who)\b/i.test(
+          `${r.title} ${r.description}`,
+        )
+      ) {
+        requirements.splice(i, 1);
+      }
+    }
+
+    for (let i = missingDecisions.length - 1; i >= 0; i -= 1) {
+      const d = missingDecisions[i];
+      if (
+        getDecisionBucket(d) === "content" &&
+        /\b(?:who will|who supplies|who provides|provider|ownership)\b/i.test(
+          `${d.topic} ${d.question}`,
+        )
+      ) {
+        missingDecisions.splice(i, 1);
+      }
+    }
+
+    for (let i = clientQuestions.length - 1; i >= 0; i -= 1) {
+      const q = clientQuestions[i];
+      if (
+        /\bwho will (?:provide|supply|write|own)\b/i.test(q.question) &&
+        /\b(?:content|copy|images?|photos?|descriptions?|assets?)\b/i.test(
+          q.question,
+        )
+      ) {
+        clientQuestions.splice(i, 1);
+      }
+    }
+
+    const alreadyRecordedAssetResp = requirements.some(
+      (r) =>
+        r.status === "confirmed" &&
+        (/\bclient\s+responsibility\b/i.test(r.category) ||
+          /\bclient[- ]provided\b/i.test(r.title) ||
+          (r.sourceQuote !== null && CLIENT_PROVIDED_ASSETS_PATTERN.test(r.sourceQuote))),
+    );
+    if (!alreadyRecordedAssetResp) {
+      requirements.push({
+        id: uniqueId("rule-req", reqIds),
+        title: "Client-provided assets",
+        description: `The client committed to supplying these assets: "${clientAssetsClause}". Photography and copywriting are client-provided and not assumed as developer scope unless requested.`,
+        category: "Client Responsibility",
+        status: "confirmed",
+        sourceQuote: clientAssetsClause,
+        rationale:
+          "Explicitly stated by the client as a responsibility; not a missing ownership item.",
+      });
+    }
+
+    const alreadyHasAssetIntegrationDel = deliverables.some((d) =>
+      /\b(?:integrate|upload|content integration|client[- ]provided)\b/i.test(
+        `${d.title} ${d.category}`,
+      ) &&
+      /\b(?:images?|photos?|descriptions?|assets?|content)\b/i.test(
+        `${d.title} ${d.description}`,
+      ),
+    );
+    if (!alreadyHasAssetIntegrationDel) {
+      const mentionsProductAssets =
+        /\bproduct\b/i.test(clientAssetsClause) &&
+        /\b(?:images?|photos?|descriptions?)\b/i.test(clientAssetsClause);
+      deliverables.push({
+        id: uniqueId("rule-del", delIds),
+        title: mentionsProductAssets
+          ? "Integrate client-provided product images and descriptions"
+          : "Integrate client-provided content and assets",
+        description:
+          "Dependency: integrate and format assets once supplied by the client. Photography, copywriting, and asset creation are not included unless separately requested.",
+        category: "Content Integration",
+        status: "confirmed",
+        sourceQuote: clientAssetsClause,
+      });
+    }
+
+    if (!ASSET_TIMING_SPECIFIED_PATTERN.test(originalRequest)) {
+      if (!hasDecisionBucket("asset-timing")) {
+        missingDecisions.push({
+          id: uniqueId("rule-dec", decIds),
+          topic: "Asset delivery timing",
+          question:
+            "When will the client-provided product images, descriptions, or content assets be ready?",
+          whyItMatters:
+            "Responsibility is already confirmed, but asset readiness timing affects schedule and testing milestones.",
+          impact: "medium",
+          optionsToConsider: [
+            "Before development starts",
+            "During implementation prior to launch testing",
+            "In batches by category or priority",
+          ],
+        });
+      }
+
+      if (!qTexts().some((t) => ASSET_TIMING_DECISION_PATTERN.test(t))) {
+        clientQuestions.push({
+          id: uniqueId("rule-q", qIds),
+          question:
+            "When will the images, descriptions, or content assets you are providing be ready for integration?",
+          priority: "medium",
+          context:
+            "You confirmed you will provide the assets; confirming their delivery timing helps plan milestones without assuming a date.",
+          relatedTopic: "Asset delivery timing",
+        });
+      }
+    }
+  }
+
   // Rule 6: Multi-role / portal / management / SaaS / healthcare → check authentication & role permissions.
+  // Keep this as a decision (NOT an automatic missing requirement on basic storefronts),
+  // avoid assuming Google login, email/password, SSO, or extra staff roles, and reserve
+  // high impact strictly for regulated or multi-role private-record systems.
   if (
     MULTI_ROLE_PORTAL_PATTERN.test(originalRequest) &&
     !AUTH_ROLES_MENTIONED_PATTERN.test(originalRequest)
   ) {
-    if (!hasSemanticOverlap(reqTexts(), ["authentication"], 1) &&
-        !hasSemanticOverlap(reqTexts(), ["permissions"], 1) &&
-        !hasSemanticOverlap(reqTexts(), ["roles"], 1)) {
-      requirements.push({
-        id: uniqueId("rule-req", reqIds),
-        title: "User authentication, roles, and permissions",
-        description:
-          "The request describes role-specific features or private user data without specifying how users sign in or who can view, upload, publish, or manage data.",
-        category: "Authentication & Permissions",
-        status: "missing",
-        sourceQuote: null,
-        rationale:
-          "Access rules define security boundaries, admin workflows, and which dashboards or actions each user type sees.",
-      });
-    }
+    const isHighRiskMultiRole =
+      HEALTHCARE_DATA_PATTERN.test(originalRequest) ||
+      isEducationDomain ||
+      /\b(?:management system|erp|crm|saas|patient|medical|grades?|attendance)\b/i.test(
+        originalRequest,
+      );
 
     if (!hasDecisionBucket("auth-roles")) {
       missingDecisions.push({
         id: uniqueId("rule-dec", decIds),
         topic: "User authentication and role permissions",
         question:
-          "How should users sign in, and which roles can view, upload, edit, or publish records?",
+          "How should access and sign-in work for the user types involved in this project?",
         whyItMatters:
-          "Role boundaries and sign-in methods directly affect security, data privacy, and the number of dashboards or workflows required.",
-        impact: "high",
+          "Access boundaries shape security and workflow design without assuming a specific login provider or unrequested roles.",
+        impact: isHighRiskMultiRole ? "high" : "medium",
         optionsToConsider: [
-          "Email/password login with role-based access",
-          "Single sign-on (SSO / institutional email / Google)",
-          "Separate admin/staff permissions for publishing and uploads",
+          "Confirm which user types require sign-in",
+          "Confirm the preferred sign-in approach (without assuming a provider)",
+          "Confirm what each role is allowed to view or edit",
         ],
       });
     }
@@ -1161,12 +1798,12 @@ export function applyRuleBasedChecks(
       clientQuestions.push({
         id: uniqueId("rule-q", qIds),
         question: askSeparatePortals
-          ? "Do faculty and administrators need separate portals to manage and publish records, and how should users sign in?"
-          : "Which user roles will use the system (for example, end users, staff, or administrators), how should they sign in, and who can create, edit, or publish data?",
-        priority: "high",
+          ? "Do faculty and administrators need separate portals to manage and publish records, and how should sign-in work?"
+          : "Which user types need sign-in access, how should authentication work, and what actions should each role be allowed to perform?",
+        priority: isHighRiskMultiRole ? "high" : "medium",
         context: askSeparatePortals
-          ? "Clarifying whether faculty and administrators need separate portals shapes security boundaries, dashboards, and total build scope."
-          : "Access control and sign-in rules determine security, data ownership, and workflow scope.",
+          ? "Clarifying whether separate portals are needed shapes security boundaries and build scope."
+          : "Confirming access rules avoids assuming login methods or unrequested roles.",
         relatedTopic: "Authentication & Permissions",
       });
     }
@@ -1174,7 +1811,7 @@ export function applyRuleBasedChecks(
 
   // Rule 7: Mobile app requested without target platforms → flag iOS/Android choice.
   if (
-    MOBILE_APP_PATTERN.test(originalRequest) &&
+    hasAffirmativeMobileAppRequest(originalRequest) &&
     !MOBILE_PLATFORM_SPECIFIED_PATTERN.test(originalRequest)
   ) {
     if (!hasDecisionBucket("platforms")) {
@@ -1331,7 +1968,7 @@ export function applyRuleBasedChecks(
   // Rule 10: General project type (application/platform/software) is Confirmed with exact quote;
   // delivery platform (web/mobile/desktop) is Missing unless explicitly specified.
   const genericAppMatch = originalRequest.match(GENERIC_APPLICATION_PATTERN);
-  if (genericAppMatch && !SPECIFIC_PROJECT_TYPE_PATTERN.test(originalRequest)) {
+  if (genericAppMatch && !hasAffirmativeSpecificProjectType(originalRequest)) {
     const exactTypeQuote = findExactQuote(originalRequest, genericAppMatch[0]);
     if (exactTypeQuote) {
       const existingTypeIdx = requirements.findIndex((r) =>
@@ -1523,24 +2160,36 @@ export function applyRuleBasedChecks(
     }
   }
 
+  const dedupedRequirements = deduplicateRequirements(requirements);
+  const completedDeliverables = ensureDeliverablesForConfirmedRequirements(
+    dedupedRequirements,
+    deduplicateDeliverables(deliverables),
+    delIds,
+  );
   const finalDecisions = pruneAlreadyAnsweredDecisions(
     deduplicateMissingDecisions(missingDecisions),
     originalRequest,
   );
-  const synchronizedQuestions = ensureQuestionsForMissingDecisions(
-    finalDecisions,
-    clientQuestions,
-    qIds,
+  const synchronizedQuestions = pruneIrrelevantQuestions(
+    ensureQuestionsForMissingDecisions(
+      finalDecisions,
+      clientQuestions,
+      qIds,
+    ),
+    originalRequest,
   );
 
   return {
     ...analysis,
     projectBrief: {
       ...analysis.projectBrief,
+      targetAudience,
+      technicalConstraints,
+      outOfScope,
       timelineNotes,
     },
-    requirements: deduplicateRequirements(requirements),
-    deliverables: deduplicateDeliverables(analysis.deliverables),
+    requirements: dedupedRequirements,
+    deliverables: completedDeliverables,
     missingDecisions: finalDecisions,
     clientQuestions: deduplicateQuestions(synchronizedQuestions),
   };

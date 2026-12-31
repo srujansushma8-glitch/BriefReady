@@ -154,7 +154,7 @@ export function RequestInput({
             className={cn(
               "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
               mode === "edit"
-                ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
+                ? "bg-accent/45 text-white shadow-[var(--shadow-pill-glow)] ring-1 ring-accent-border"
                 : "text-ink-secondary hover:text-ink",
             )}
           >
@@ -168,7 +168,7 @@ export function RequestInput({
             className={cn(
               "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
               mode === "source"
-                ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
+                ? "bg-accent/45 text-white shadow-[var(--shadow-pill-glow)] ring-1 ring-accent-border"
                 : "text-ink-secondary hover:text-ink",
             )}
           >
@@ -227,12 +227,12 @@ export function RequestInput({
               aria-describedby={describedByIds}
               aria-invalid={Boolean(validationError) || isOverLimit}
               className={cn(
-                "min-h-[240px] w-full flex-1 resize-y rounded-xl border bg-[#060712]/90 px-4 py-3.5 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted transition-all duration-150 focus:bg-[#080a18] focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-65 sm:min-h-[260px] lg:min-h-[360px]",
+                "min-h-[240px] w-full flex-1 resize-y rounded-xl border bg-card px-4 py-3.5 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted transition-all duration-150 focus:bg-surface-subtle focus:outline-none focus:ring-2 focus:ring-highlight/30 disabled:cursor-not-allowed disabled:opacity-65 sm:min-h-[260px] lg:min-h-[360px]",
                 validationError || isOverLimit
                   ? "border-missing-border focus:border-missing-ink"
                   : isStale
                     ? "border-unclear-border focus:border-unclear-ink"
-                    : "border-border hover:border-border-strong focus:border-[#8c92ff] focus:shadow-[0_0_26px_-8px_rgba(110,107,255,0.5)]",
+                    : "border-border hover:border-border-strong focus:border-highlight focus:shadow-[0_0_24px_-8px_var(--highlight-glow)]",
               )}
             />
           </div>
@@ -284,6 +284,12 @@ export function RequestInput({
               {MIN_REQUEST_LENGTH}-character minimum.
             </p>
           )}
+
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            Submitted text is sent to the Gemini API on the server to extract
+            and verify requirements. It is not stored in a database — please
+            remove passwords or sensitive personal details.
+          </p>
 
           <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1 text-xs text-ink-muted">

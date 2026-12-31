@@ -217,7 +217,7 @@ export function WorkspacePreviewSection() {
                   <span
                     className={cn(
                       "font-mono text-xs tabular-nums",
-                      active ? "text-[#9ea4ff]" : "text-ink-muted",
+                      active ? "text-highlight" : "text-ink-muted",
                     )}
                   >
                     {row.num}
@@ -235,7 +235,7 @@ export function WorkspacePreviewSection() {
                   className={cn(
                     "h-4 w-4 shrink-0 transition-transform duration-200",
                     active
-                      ? "translate-x-0.5 -translate-y-0.5 text-[#a6abff]"
+                      ? "translate-x-0.5 -translate-y-0.5 text-ink-highlight"
                       : "text-ink-muted group-hover:translate-x-0.5 group-hover:-translate-y-0.5",
                   )}
                   aria-hidden="true"
@@ -300,7 +300,7 @@ export function WorkspacePreviewSection() {
             )}
 
             {activeRow === "request" && (
-              <div className="animate-panel-enter space-y-3 rounded-2xl border border-white/[0.1] bg-[#060712] p-5">
+              <div className="animate-panel-enter space-y-3 rounded-2xl border border-border bg-card p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
                     Read-only client submission
@@ -327,7 +327,7 @@ export function WorkspacePreviewSection() {
                 {SAMPLE_ANALYSIS.deliverables.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.1] bg-[#060712] p-4"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-border bg-card p-4"
                   >
                     <div className="flex items-start gap-3">
                       <span
@@ -358,7 +358,7 @@ export function WorkspacePreviewSection() {
                 {SAMPLE_ANALYSIS.missingDecisions.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-white/[0.1] bg-[#060712] p-5"
+                    className="rounded-xl border border-border bg-card p-5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
@@ -392,7 +392,7 @@ export function WorkspacePreviewSection() {
                 {SAMPLE_ANALYSIS.clientQuestions.map((item, idx) => (
                   <li
                     key={item.id}
-                    className="rounded-xl border border-white/[0.1] bg-[#060712] p-4"
+                    className="rounded-xl border border-border bg-card p-4"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/[0.08] font-mono text-[10px] text-ink">

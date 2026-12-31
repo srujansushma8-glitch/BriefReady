@@ -15,8 +15,8 @@ interface BadgeProps {
 }
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-white/[0.05] text-ink-secondary border-border",
-  accent: "bg-accent-soft text-[#b8bbff] border-accent-border",
+  neutral: "bg-white/[0.04] text-ink-secondary border-border",
+  accent: "bg-accent-soft text-ink-highlight border-accent-border",
   confirmed: "bg-confirmed-bg text-confirmed-ink border-confirmed-border",
   unclear: "bg-unclear-bg text-unclear-ink border-unclear-border",
   missing: "bg-missing-bg text-missing-ink border-missing-border",

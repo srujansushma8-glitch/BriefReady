@@ -150,3 +150,120 @@ export function getRequirementCounts(
     total: requirements.length,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Client-Reply Analysis Schemas (Round 2 · Improvement 3)                    */
+/* Additive only — existing POST /api/analyse contract stays unchanged.       */
+/* -------------------------------------------------------------------------- */
+
+export const MAX_REPLY_LENGTH = 15_000;
+
+export const replyProposalKindSchema = z.enum([
+  "clarification",
+  "change",
+  "new_requirement",
+  "contradiction",
+]);
+
+export type ReplyProposalKind = z.infer<typeof replyProposalKindSchema>;
+
+export const replyBriefFieldSchema = z.enum([
+  "projectTitle",
+  "executiveSummary",
+  "primaryObjective",
+  "targetAudience",
+  "timelineNotes",
+  "budgetNotes",
+  "technicalConstraints",
+  "outOfScope",
+]);
+
+export type ReplyBriefField = z.infer<typeof replyBriefFieldSchema>;
+
+export const replyProposalDecisionSchema = z.enum([
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+export type ReplyProposalDecision = z.infer<typeof replyProposalDecisionSchema>;
+
+export const replyProposalSchema = z.object({
+  id: z.string().min(1),
+  kind: replyProposalKindSchema,
+  title: z.string().min(1),
+  targetField: replyBriefFieldSchema,
+  currentValue: z.string(),
+  proposedValue: z.string().min(1),
+  /**
+   * Verified status derived from reply evidence checks.
+   * No proposal may remain "confirmed" without an exact verified `replyQuote`.
+   */
+  status: requirementStatusSchema,
+  /** Verbatim quote from the client reply (null if rejected/absent). */
+  replyQuote: z.string().nullable(),
+  /** Character offset inside `clientReply` computed server-side by code. */
+  replyQuoteStart: z.number().int().nonnegative().nullable().optional(),
+  replyQuoteEnd: z.number().int().nonnegative().nullable().optional(),
+  /** Optional verbatim quote from the original request (clearly separated). */
+  originalQuote: z.string().nullable(),
+  rationale: z.string().min(1),
+  /** Populated when the client reply conflicts with the original request or brief. */
+  conflictWarning: z.string().nullable(),
+});
+
+export type ReplyProposal = z.infer<typeof replyProposalSchema>;
+
+export const analyseReplyRequestSchema = z.object({
+  originalRequest: z
+    .string()
+    .trim()
+    .min(
+      MIN_REQUEST_LENGTH,
+      `Original request must be at least ${MIN_REQUEST_LENGTH} characters.`,
+    )
+    .max(
+      MAX_REQUEST_LENGTH,
+      `Original request must be ${MAX_REQUEST_LENGTH.toLocaleString()} characters or fewer.`,
+    ),
+  currentBrief: editableProjectBriefSchema,
+  clientReply: z
+    .string()
+    .trim()
+    .min(
+      MIN_REQUEST_LENGTH,
+      `Please enter at least ${MIN_REQUEST_LENGTH} characters from the client reply.`,
+    )
+    .max(
+      MAX_REPLY_LENGTH,
+      `Client reply must be ${MAX_REPLY_LENGTH.toLocaleString()} characters or fewer.`,
+    ),
+  unresolvedQuestions: z.array(z.string().min(1)).max(50).optional(),
+});
+
+export type AnalyseReplyRequestPayload = z.infer<
+  typeof analyseReplyRequestSchema
+>;
+
+export const replyAnalysisResponseSchema = z.object({
+  summary: z.string().min(1),
+  proposals: z.array(replyProposalSchema),
+  remainingOpenQuestions: z.array(z.string().min(1)),
+  contradictionCount: z.number().int().nonnegative(),
+});
+
+export type ReplyAnalysisResponse = z.infer<typeof replyAnalysisResponseSchema>;
+
+export interface AppliedReplyUpdate {
+  proposalId: string;
+  title: string;
+  kind: ReplyProposalKind;
+  targetField: ReplyBriefField;
+  previousValue: string;
+  appliedValue: string;
+  status: RequirementStatus;
+  replyQuote: string | null;
+  originalQuote: string | null;
+  conflictWarning: string | null;
+  autoResolvedQuestionIds?: string[];
+}

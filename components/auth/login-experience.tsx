@@ -137,9 +137,9 @@ export function LoginExperience({
           <GoogleSignInButton disabled={!configured} />
         </form>
 
-        <div className="js-login-stagger mt-6 flex items-start gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-3 text-xs leading-relaxed text-ink-muted">
+        <div className="js-login-stagger mt-6 flex items-start gap-2.5 rounded-xl border border-border bg-white/[0.02] px-3.5 py-3 text-xs leading-relaxed text-ink-muted">
           <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#9ea4ff]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-highlight"
             aria-hidden="true"
           />
           <p>

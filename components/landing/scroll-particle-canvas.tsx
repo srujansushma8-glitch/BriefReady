@@ -57,17 +57,17 @@ function buildStages(count: number): Vec3[][] {
   const golden = Math.PI * (3 - Math.sqrt(5));
 
   for (let i = 0; i < count; i++) {
-    // 0: Luminous violet/blue/white 3D sphere
+    // 0: Luminous white / lavender / purple 3D sphere
     const y0 = 1 - (i / (count - 1)) * 2;
     const rad0 = Math.sqrt(Math.max(0, 1 - y0 * y0));
     const th0 = golden * i;
     const sh0 = i % 9 === 0 ? 0.56 + rand() * 0.28 : 0.94 + rand() * 0.14;
     const tint0 =
       i % 7 === 0
-        ? [240, 244, 255]
+        ? [255, 255, 255]
         : i % 2 === 0
-          ? [146, 140, 255]
-          : [104, 158, 255];
+          ? [216, 210, 255]
+          : [139, 124, 246];
     sphere.push({
       x: Math.cos(th0) * rad0 * sh0,
       y: y0 * sh0,
@@ -132,9 +132,9 @@ function buildStages(count: number): Vec3[][] {
         x: face === 0 ? d : face === 1 ? -d : a,
         y: face === 2 ? d : face === 3 ? -d : face < 2 ? a : b,
         z: face === 4 ? d : face === 5 ? -d : b,
-        r: i % 2 === 0 ? 128 : 114,
-        g: i % 2 === 0 ? 130 : 172,
-        b: 255,
+        r: i % 2 === 0 ? 216 : 139,
+        g: i % 2 === 0 ? 210 : 124,
+        b: i % 2 === 0 ? 255 : 246,
       });
     }
 
@@ -146,9 +146,9 @@ function buildStages(count: number): Vec3[][] {
       x: cx + (rand() - 0.5) * 0.36,
       y: 0.82 - rand() * heights[col],
       z: (rand() - 0.5) * 0.32,
-      r: col === 0 ? 126 : col === 1 ? 150 : 210,
-      g: col === 0 ? 174 : col === 1 ? 146 : 218,
-      b: 255,
+      r: col === 0 ? 139 : col === 1 ? 186 : 240,
+      g: col === 0 ? 124 : col === 1 ? 176 : 238,
+      b: col === 0 ? 246 : col === 1 ? 252 : 255,
     });
 
     // 5: Organised double-strand brief helix
@@ -171,9 +171,9 @@ function buildStages(count: number): Vec3[][] {
         x: Math.cos(angle) * 0.62 + (rand() - 0.5) * 0.08,
         y: (t - 0.5) * 1.88 + (rand() - 0.5) * 0.04,
         z: Math.sin(angle) * 0.62 + (rand() - 0.5) * 0.08,
-        r: strand === 1 ? 138 : 110,
-        g: strand === 1 ? 134 : 215,
-        b: strand === 1 ? 255 : 230,
+        r: strand === 1 ? 139 : 216,
+        g: strand === 1 ? 124 : 210,
+        b: strand === 1 ? 246 : 255,
       });
     }
 
@@ -199,9 +199,9 @@ function buildStages(count: number): Vec3[][] {
         x: (rand() - 0.5) * 1.14,
         y: row * 0.21 + (rand() - 0.5) * 0.025,
         z: lz,
-        r: 118,
-        g: 168,
-        b: 255,
+        r: 168,
+        g: 158,
+        b: 248,
       });
     }
   }
@@ -294,6 +294,11 @@ export function ScrollParticleCanvas({
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
 
+      if (document.hidden) {
+        if (!prefersReduced) rafId = requestAnimationFrame(render);
+        return;
+      }
+
       if (!prefersReduced) {
         idleAngle += dt * 0.16;
       }
@@ -303,15 +308,21 @@ export function ScrollParticleCanvas({
 
       const target = driverRef.current;
       const damp = prefersReduced ? 1 : Math.min(1, dt * 7.5);
+      const opacityDamp = prefersReduced
+        ? 1
+        : target.opacity <= 0.005
+          ? Math.min(1, dt * 16)
+          : damp;
       smoothProgress += (target.progress - smoothProgress) * damp;
       smoothRotY += (target.rotY - smoothRotY) * damp;
       smoothRotX += (target.rotX - smoothRotX) * damp;
       smoothScale += (target.scale - smoothScale) * damp;
-      smoothOpacity += (target.opacity - smoothOpacity) * damp;
+      smoothOpacity += (target.opacity - smoothOpacity) * opacityDamp;
 
       ctx.clearRect(0, 0, width, height);
 
       if (smoothOpacity < 0.015) {
+        smoothOpacity = 0;
         if (!prefersReduced) rafId = requestAnimationFrame(render);
         return;
       }
@@ -347,9 +358,9 @@ export function ScrollParticleCanvas({
         cy,
         baseScale * 1.28,
       );
-      glow.addColorStop(0, `rgba(112, 108, 255, ${(0.24 * smoothOpacity).toFixed(3)})`);
-      glow.addColorStop(0.5, `rgba(74, 126, 255, ${(0.09 * smoothOpacity).toFixed(3)})`);
-      glow.addColorStop(1, "rgba(3, 4, 10, 0)");
+      glow.addColorStop(0, `rgba(139, 124, 246, ${(0.22 * smoothOpacity).toFixed(3)})`);
+      glow.addColorStop(0.5, `rgba(79, 79, 131, ${(0.09 * smoothOpacity).toFixed(3)})`);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, width, height);
 
@@ -440,7 +451,7 @@ export function ScrollParticleCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={cn("block h-full w-full", className)}
+      className={cn("pointer-events-none block h-full w-full", className)}
     />
   );
 }

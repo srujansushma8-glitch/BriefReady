@@ -47,7 +47,7 @@ export function UserAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full border border-accent-border bg-accent-soft font-semibold text-accent",
+        "inline-flex shrink-0 items-center justify-center rounded-full border border-accent-border bg-accent-soft font-semibold text-ink-highlight",
         sizeClass,
         className,
       )}

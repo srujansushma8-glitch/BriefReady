@@ -14,6 +14,9 @@ interface AnalysisSummaryBarProps {
   requirements: readonly RequirementItem[];
   deliverablesCount: number;
   questionsCount: number;
+  openDecisionsCount?: number;
+  p1BlockersCount?: number;
+  approvedReplyUpdatesCount?: number;
   briefCopyText: string;
   briefCopyLabel: string;
   briefCopiedLabel: string;
@@ -30,6 +33,9 @@ export function AnalysisSummaryBar({
   requirements,
   deliverablesCount,
   questionsCount,
+  openDecisionsCount,
+  p1BlockersCount,
+  approvedReplyUpdatesCount = 0,
   briefCopyText,
   briefCopyLabel,
   briefCopiedLabel,
@@ -79,7 +85,7 @@ export function AnalysisSummaryBar({
       <div className="flex flex-col gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-highlight">
               {isStale ? "Previous analysis" : "Analysis ready"}
             </p>
             {isStale && (
@@ -91,6 +97,28 @@ export function AnalysisSummaryBar({
             {(isTitleEdited || hasAnyBriefEdits) && (
               <Badge tone="accent" className="px-2 py-0 text-[10px]">
                 Brief edited
+              </Badge>
+            )}
+            {approvedReplyUpdatesCount > 0 && (
+              <Badge tone="confirmed" className="px-2 py-0 text-[10px]">
+                {approvedReplyUpdatesCount} reply{" "}
+                {approvedReplyUpdatesCount === 1 ? "update" : "updates"} approved
+              </Badge>
+            )}
+            {typeof p1BlockersCount === "number" && (
+              <Badge
+                tone={p1BlockersCount > 0 ? "missing" : "confirmed"}
+                className="px-2 py-0 text-[10px]"
+              >
+                {p1BlockersCount > 0
+                  ? `${p1BlockersCount} P1 blocking`
+                  : "0 P1 blockers"}
+              </Badge>
+            )}
+            {typeof openDecisionsCount === "number" && openDecisionsCount > 0 && (
+              <Badge tone="neutral" className="px-2 py-0 text-[10px]">
+                {openDecisionsCount} open{" "}
+                {openDecisionsCount === 1 ? "decision" : "decisions"}
               </Badge>
             )}
           </div>

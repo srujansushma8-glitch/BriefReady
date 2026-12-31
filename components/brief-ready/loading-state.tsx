@@ -15,7 +15,7 @@ export function LoadingState({ onCancel }: LoadingStateProps) {
     >
       <div className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-medium text-accent">
+          <div className="flex items-center gap-2 text-xs font-medium text-highlight">
             <Loader2
               className="h-3.5 w-3.5 animate-spin"
               aria-hidden="true"

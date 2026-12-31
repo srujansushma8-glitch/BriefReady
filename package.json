@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --import ./scripts/ts-loader.mjs --test tests/backend.test.ts"
+    "test": "node --import ./scripts/ts-loader.mjs --test tests/backend.test.ts tests/evidence-verifier.test.ts tests/round2.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

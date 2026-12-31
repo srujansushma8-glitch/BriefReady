@@ -27,12 +27,12 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "extraction") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816]"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
         style={{ perspective: "900px" }}
       >
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(110,107,255,0.28),transparent_70%)]"
+          className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,var(--highlight-glow),transparent_70%)]"
         />
         <div
           className="relative flex items-center gap-4"
@@ -47,12 +47,12 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
           </div>
 
           {/* Glowing extraction node */}
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#a5abff]/60 bg-gradient-to-br from-[#6e6bff] to-[#3c49b8] text-white shadow-[0_0_28px_rgba(110,107,255,0.7)]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-highlight bg-gradient-to-br from-highlight to-card-active text-white shadow-[0_0_24px_var(--highlight-glow)]">
             <Sparkles className="h-4 w-4" aria-hidden="true" />
           </div>
 
           {/* Structured rows */}
-          <div className="w-28 space-y-1.5 rounded-xl border border-[#969cff]/35 bg-[#121633]/90 p-2.5 shadow-xl">
+          <div className="w-28 space-y-1.5 rounded-xl border border-accent-border bg-surface p-2.5 shadow-xl">
             <div className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-confirmed-ink" />
               <div className="h-1.5 flex-1 rounded bg-white/40" />
@@ -74,26 +74,26 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "classification") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816]"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
         style={{ perspective: "900px" }}
       >
         <div className="relative h-32 w-64" style={{ transformStyle: "preserve-3d" }}>
           <div
-            className="absolute left-0 top-1 flex items-center gap-2 rounded-xl border border-confirmed-border bg-[#072119]/90 px-3.5 py-2.5 text-confirmed-ink shadow-[0_14px_30px_rgba(0,0,0,0.65)]"
+            className="absolute left-0 top-1 flex items-center gap-2 rounded-xl border border-confirmed-border bg-confirmed-surface px-3.5 py-2.5 text-confirmed-ink shadow-[var(--shadow-card)]"
             style={{ transform: "rotateY(-12deg) translateZ(36px)" }}
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="text-xs font-semibold">Confirmed</span>
           </div>
           <div
-            className="absolute right-0 top-11 flex items-center gap-2 rounded-xl border border-unclear-border bg-[#241a07]/90 px-3.5 py-2.5 text-unclear-ink shadow-[0_14px_30px_rgba(0,0,0,0.65)]"
+            className="absolute right-0 top-11 flex items-center gap-2 rounded-xl border border-unclear-border bg-unclear-surface px-3.5 py-2.5 text-unclear-ink shadow-[var(--shadow-card)]"
             style={{ transform: "rotateY(-12deg) translateZ(18px)" }}
           >
             <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="text-xs font-semibold">Unclear</span>
           </div>
           <div
-            className="absolute bottom-0 left-10 flex items-center gap-2 rounded-xl border border-missing-border bg-[#260c12]/90 px-3.5 py-2.5 text-missing-ink shadow-[0_14px_30px_rgba(0,0,0,0.65)]"
+            className="absolute bottom-0 left-10 flex items-center gap-2 rounded-xl border border-missing-border bg-missing-surface px-3.5 py-2.5 text-missing-ink shadow-[var(--shadow-card)]"
             style={{ transform: "rotateY(-12deg) translateZ(50px)" }}
           >
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -107,11 +107,11 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "quotes") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816] px-5"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card px-5"
         style={{ perspective: "900px" }}
       >
         <div
-          className="relative w-full max-w-[260px] rounded-xl border border-[#8e95ff]/35 bg-[#0e122b]/95 p-4 shadow-[0_20px_45px_rgba(0,0,0,0.7)]"
+          className="relative w-full max-w-[260px] rounded-xl border border-accent-border bg-surface p-4 shadow-[var(--shadow-elevated)]"
           style={{ transform: "rotateX(10deg) rotateY(8deg)" }}
         >
           <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.1em] text-confirmed-ink">
@@ -126,7 +126,7 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
           <p className="text-xs italic leading-relaxed text-white">
             &ldquo;online ordering for our cakes and pastries&rdquo;
           </p>
-          <div className="mt-3 h-px w-full bg-gradient-to-r from-[#6e6bff] via-[#6ee7b7] to-transparent" />
+          <div className="mt-3 h-px w-full bg-gradient-to-r from-highlight via-confirmed-ink to-transparent" />
           <p className="mt-2 font-mono text-[10px] text-ink-muted">
             Matched verbatim in source text
           </p>
@@ -138,7 +138,7 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "editor") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816]"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
         style={{ perspective: "900px" }}
       >
         <div className="relative h-32 w-56">
@@ -147,20 +147,20 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
             style={{ transform: "translate(-14px, 10px) rotate(-6deg)" }}
           />
           <div
-            className="absolute inset-0 rounded-xl border border-white/[0.12] bg-[#0d1024]"
+            className="absolute inset-0 rounded-xl border border-border-strong bg-surface-subtle"
             style={{ transform: "translate(10px, 4px) rotate(4deg)" }}
           />
-          <div className="relative flex h-full flex-col justify-between rounded-xl border border-[#969cff]/40 bg-[#121636] p-3.5 shadow-[0_20px_40px_rgba(0,0,0,0.7)]">
+          <div className="relative flex h-full flex-col justify-between rounded-xl border border-border-highlight bg-surface p-3.5 shadow-[var(--shadow-elevated)]">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-white">
                 Project Brief
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-[#c5c8ff]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-ink-highlight">
                 <PencilLine className="h-2.5 w-2.5" aria-hidden="true" />
                 User-edited
               </span>
             </div>
-            <div className="space-y-1.5 border-l-2 border-[#6e6bff] pl-2.5">
+            <div className="space-y-1.5 border-l-2 border-highlight pl-2.5">
               <div className="h-1.5 w-full rounded bg-white/40" />
               <div className="h-1.5 w-5/6 rounded bg-white/25" />
               <div className="h-1.5 w-3/4 rounded bg-white/20" />
@@ -174,7 +174,7 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "checklist") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816] px-5"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card px-5"
         style={{ perspective: "900px" }}
       >
         <div
@@ -190,8 +190,8 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
               key={row.label}
               className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs shadow-lg ${
                 row.checked
-                  ? "border-confirmed-border bg-[#072119]/90 text-confirmed-ink"
-                  : "border-white/[0.1] bg-[#0d1024] text-ink-secondary"
+                  ? "border-confirmed-border bg-confirmed-surface text-confirmed-ink"
+                  : "border-border bg-surface text-ink-secondary"
               }`}
             >
               <span className="flex items-center gap-2">
@@ -216,7 +216,7 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   if (kind === "decisions") {
     return (
       <div
-        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816]"
+        className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card"
         style={{ perspective: "900px" }}
       >
         <svg
@@ -227,7 +227,7 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
         >
           <path
             d="M 55 100 Q 140 25 225 90"
-            stroke="rgba(142,149,255,0.5)"
+            stroke="var(--border-highlight)"
             strokeWidth="1.2"
             className="animate-connector-flow"
           />
@@ -239,13 +239,13 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
           />
         </svg>
         <div className="relative flex items-center gap-3">
-          <div className="rounded-xl border border-missing-border bg-[#260c12]/90 px-3 py-2 text-[11px] font-medium text-missing-ink shadow-xl">
+          <div className="rounded-xl border border-missing-border bg-missing-surface px-3 py-2 text-[11px] font-medium text-missing-ink shadow-xl">
             High
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#a5abff]/50 bg-[#1a1f4a] text-[#d0d3ff] shadow-[0_0_24px_rgba(110,107,255,0.45)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border-highlight bg-card-active text-ink-highlight shadow-[0_0_24px_var(--highlight-glow)]">
             <Scale className="h-5 w-5" aria-hidden="true" />
           </div>
-          <div className="rounded-xl border border-unclear-border bg-[#241a07]/90 px-3 py-2 text-[11px] font-medium text-unclear-ink shadow-xl">
+          <div className="rounded-xl border border-unclear-border bg-unclear-surface px-3 py-2 text-[11px] font-medium text-unclear-ink shadow-xl">
             Med
           </div>
         </div>
@@ -256,22 +256,22 @@ export function FeatureVisual({ kind }: { kind: FeatureVisualKey }) {
   // "questions"
   return (
     <div
-      className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.1] bg-[#060816] px-5"
+      className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-card px-5"
       style={{ perspective: "900px" }}
     >
       <div className="relative w-full max-w-[250px] space-y-2">
         <div
-          className="rounded-xl border border-[#969cff]/40 bg-[#14193d] p-3 text-xs text-white shadow-[0_18px_36px_rgba(0,0,0,0.65)]"
+          className="rounded-xl border border-accent-border bg-card-active/80 p-3 text-xs text-white shadow-[var(--shadow-elevated)]"
           style={{ transform: "rotateX(8deg) translateZ(18px)" }}
         >
           <div className="mb-1.5 flex items-center justify-between text-[10px]">
             <span className="font-semibold text-missing-ink">High priority</span>
-            <ClipboardCopy className="h-3 w-3 text-[#b8bbff]" aria-hidden="true" />
+            <ClipboardCopy className="h-3 w-3 text-ink-highlight" aria-hidden="true" />
           </div>
           Which payment provider should checkout use?
         </div>
         <div
-          className="rounded-xl border border-white/[0.1] bg-[#0c0f22]/90 px-3 py-2 text-[11px] text-ink-secondary"
+          className="rounded-xl border border-border bg-surface px-3 py-2 text-[11px] text-ink-secondary"
           style={{ transform: "scale(0.95) translateY(-4px)" }}
         >
           Medium · Which year for the May 15 launch?

@@ -5,6 +5,7 @@ import { AlertCircle, Check, Copy, LocateFixed, Quote } from "lucide-react";
 import type { RequirementStatus } from "@/lib/schemas/brief";
 import { writeToClipboard } from "@/lib/utils/clipboard";
 import { cn } from "@/lib/utils/cn";
+import { findExactQuoteMatch } from "@/lib/utils/quote-match";
 
 type EvidenceTone = RequirementStatus | "neutral";
 
@@ -29,9 +30,7 @@ export function quoteExistsInRequest(
   originalRequest?: string,
 ): boolean {
   if (!quote || !originalRequest) return false;
-  const normalizedQuote = quote.trim().toLowerCase();
-  if (!normalizedQuote) return false;
-  return originalRequest.toLowerCase().includes(normalizedQuote);
+  return findExactQuoteMatch(originalRequest, quote) !== null;
 }
 
 export function EvidenceQuote({
@@ -97,11 +96,12 @@ export function EvidenceQuote({
               <button
                 type="button"
                 onClick={() => onLocate(quote)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                title="Highlight this quote in the original client request"
+                aria-label={`Locate quote in source: ${quote.slice(0, 60)}${quote.length > 60 ? "…" : ""}`}
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-highlight transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
+                title="Jump to and highlight this exact quote in the original client request"
               >
                 <LocateFixed className="h-3 w-3" aria-hidden="true" />
-                <span>Locate</span>
+                <span>Locate in source</span>
               </button>
             )}
             <button

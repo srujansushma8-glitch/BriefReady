@@ -1,4 +1,5 @@
 import type {
+  AppliedReplyUpdate,
   BriefAnalysis,
   ClientQuestion,
   DeliverableItem,
@@ -7,6 +8,10 @@ import type {
   PriorityLevel,
   RequirementItem,
 } from "@/lib/schemas/brief";
+import {
+  BLOCKING_PRIORITY_META,
+  getBlockingPriority,
+} from "@/lib/utils/priorities";
 
 const PRIORITY_ORDER: Record<PriorityLevel, number> = {
   high: 0,
@@ -29,6 +34,7 @@ export function formatBriefAsMarkdown(
   deliverables?: readonly DeliverableItem[],
   checkedDeliverableIds?: ReadonlySet<string>,
   originalBrief?: EditableProjectBrief,
+  approvedReplyUpdates?: readonly AppliedReplyUpdate[],
 ): string {
   const fieldEdited = (key: keyof EditableProjectBrief) =>
     originalBrief ? brief[key] !== originalBrief[key] : false;
@@ -73,7 +79,29 @@ export function formatBriefAsMarkdown(
     sections.push(`### Deliverables Checklist\n${checklistLines.join("\n")}`);
   }
 
+  if (approvedReplyUpdates && approvedReplyUpdates.length > 0) {
+    sections.push(formatApprovedReplyUpdatesSection(approvedReplyUpdates));
+  }
+
   return sections.join("\n\n");
+}
+
+function formatApprovedReplyUpdatesSection(
+  updates: readonly AppliedReplyUpdate[],
+): string {
+  const lines = updates.map((u, idx) => {
+    const replyQuote = u.replyQuote
+      ? `\n  Reply evidence: "${u.replyQuote}"`
+      : "\n  Reply evidence: _None verified._";
+    const originalQuote = u.originalQuote
+      ? `\n  Original request evidence: "${u.originalQuote}"`
+      : "";
+    const conflict = u.conflictWarning
+      ? `\n  Conflict note: ${u.conflictWarning}`
+      : "";
+    return `${idx + 1}. **${u.title}** (${u.kind} · field: \`${u.targetField}\` · status: ${u.status} · approved by user)${originalQuote}${replyQuote}${conflict}`;
+  });
+  return `### Approved Client-Reply Updates\n${lines.join("\n")}`;
 }
 
 export function formatSingleRequirement(item: RequirementItem): string {
@@ -183,18 +211,29 @@ export function formatDecisionsSummary(
 
 export function formatQuestionsForClient(
   questions: readonly ClientQuestion[],
+  resolvedIds?: ReadonlySet<string>,
 ): string {
   if (questions.length === 0) {
     return "No client questions generated.";
   }
 
-  const sorted = [...questions].sort(
-    (a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority],
-  );
+  const annotated = questions
+    .map((item) => ({
+      item,
+      tier: getBlockingPriority(item),
+    }))
+    .sort((a, b) => {
+      const tierDiff =
+        BLOCKING_PRIORITY_META[a.tier].order -
+        BLOCKING_PRIORITY_META[b.tier].order;
+      if (tierDiff !== 0) return tierDiff;
+      return PRIORITY_ORDER[a.item.priority] - PRIORITY_ORDER[b.item.priority];
+    });
 
-  const lines = sorted.map((item, index) => {
-    const priorityLabel = item.priority.toUpperCase();
-    return `${index + 1}. [${priorityLabel}] ${item.question}\n   Context: ${item.context}`;
+  const lines = annotated.map(({ item, tier }, index) => {
+    const meta = BLOCKING_PRIORITY_META[tier];
+    const resolvedSuffix = resolvedIds?.has(item.id) ? " (RESOLVED)" : "";
+    return `${index + 1}. [${tier} · ${meta.shortLabel}] [${item.priority.toUpperCase()}]${resolvedSuffix} ${item.question}\n   Context: ${item.context}`;
   });
 
   return ["Questions to clarify before kickoff:", "", ...lines].join("\n");
@@ -258,6 +297,8 @@ export function formatFullAnalysisAsMarkdown(
   editedBrief?: EditableProjectBrief,
   checkedDeliverableIds?: ReadonlySet<string>,
   decisionNotes?: Readonly<Record<string, string>>,
+  resolvedQuestionIds?: ReadonlySet<string>,
+  approvedReplyUpdates?: readonly AppliedReplyUpdate[],
 ): string {
   const brief = editedBrief ?? analysis.projectBrief;
   const fieldEdited = (key: keyof EditableProjectBrief) =>
@@ -292,22 +333,30 @@ export function formatFullAnalysisAsMarkdown(
           .join("\n")
       : "_No missing decisions flagged._";
 
-  const sortedQuestions = [...analysis.clientQuestions].sort(
-    (a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority],
-  );
+  const sortedQuestions = [...analysis.clientQuestions]
+    .map((item) => ({ item, tier: getBlockingPriority(item) }))
+    .sort((a, b) => {
+      const tierDiff =
+        BLOCKING_PRIORITY_META[a.tier].order -
+        BLOCKING_PRIORITY_META[b.tier].order;
+      if (tierDiff !== 0) return tierDiff;
+      return PRIORITY_ORDER[a.item.priority] - PRIORITY_ORDER[b.item.priority];
+    });
   const questionsBody =
     sortedQuestions.length > 0
       ? sortedQuestions
-          .map(
-            (item, idx) =>
-              `${idx + 1}. [${item.priority.toUpperCase()}] ${item.question}\n   Context: ${item.context}`,
-          )
+          .map(({ item, tier }, idx) => {
+            const resolvedTag = resolvedQuestionIds?.has(item.id)
+              ? " (RESOLVED)"
+              : "";
+            return `${idx + 1}. [${tier} · ${BLOCKING_PRIORITY_META[tier].shortLabel}] [${item.priority.toUpperCase()}]${resolvedTag} ${item.question}\n   Context: ${item.context}`;
+          })
           .join("\n")
       : "_No client questions generated._";
 
   const titleSuffix = fieldEdited("projectTitle") ? " (edited)" : "";
 
-  return [
+  const reportSections = [
     `# ${brief.projectTitle.trim() || "Untitled Project Brief"}${titleSuffix}`,
     formatNumberedTextSection(
       1,
@@ -356,5 +405,13 @@ export function formatFullAnalysisAsMarkdown(
       fieldEdited("outOfScope"),
     ),
     `## 12. Client Clarification Questions\n${questionsBody}`,
-  ].join("\n\n");
+  ];
+
+  if (approvedReplyUpdates && approvedReplyUpdates.length > 0) {
+    reportSections.push(
+      `## 13. Approved Client-Reply Updates\n${formatApprovedReplyUpdatesSection(approvedReplyUpdates).replace(/^### Approved Client-Reply Updates\n/, "")}`,
+    );
+  }
+
+  return reportSections.join("\n\n");
 }

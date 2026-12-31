@@ -217,7 +217,7 @@ export function BriefEditor({
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
                 mode === "edit"
-                  ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
+                  ? "bg-accent/45 text-white shadow-[var(--shadow-pill-glow)] ring-1 ring-accent-border"
                   : "text-ink-secondary hover:text-ink",
               )}
             >
@@ -231,7 +231,7 @@ export function BriefEditor({
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
                 mode === "preview"
-                  ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
+                  ? "bg-accent/45 text-white shadow-[var(--shadow-pill-glow)] ring-1 ring-accent-border"
                   : "text-ink-secondary hover:text-ink",
               )}
             >
@@ -331,7 +331,7 @@ export function BriefEditor({
                         onClick={() => toggleOriginal(field.key)}
                         aria-expanded={showOriginal}
                         aria-label={`${showOriginal ? "Hide" : "Compare"} original ${field.label}`}
-                        className="cursor-pointer rounded px-1 py-0.5 font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                        className="cursor-pointer rounded px-1 py-0.5 font-medium text-ink-highlight hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50"
                       >
                         {showOriginal ? "Hide original" : "Compare original"}
                       </button>

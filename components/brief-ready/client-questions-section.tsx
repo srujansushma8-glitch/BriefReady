@@ -1,75 +1,107 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { CheckCircle2, Circle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { formatQuestionsForClient } from "@/lib/formatters/brief-export";
-import type { ClientQuestion, PriorityLevel } from "@/lib/schemas/brief";
+import type { ClientQuestion } from "@/lib/schemas/brief";
 import { cn } from "@/lib/utils/cn";
+import {
+  BLOCKING_PRIORITY_META,
+  BLOCKING_PRIORITY_ORDER,
+  getBlockingPriority,
+  getQuestionPrioritySummary,
+  type BlockingPriority,
+} from "@/lib/utils/priorities";
 
-const PRIORITY_META: Record<
-  PriorityLevel,
-  { label: string; tone: BadgeTone; order: number }
-> = {
-  high: { label: "High priority", tone: "missing", order: 0 },
-  medium: { label: "Medium priority", tone: "unclear", order: 1 },
-  low: { label: "Low priority", tone: "neutral", order: 2 },
-};
-
-export type QuestionPriorityFilter = "all" | PriorityLevel;
+export type QuestionPriorityFilter = "all" | BlockingPriority | "unresolved";
 
 interface QuestionsPanelProps {
   questions: readonly ClientQuestion[];
+  resolvedIds?: ReadonlySet<string>;
+  onToggleResolved?: (id: string) => void;
   activeFilter?: QuestionPriorityFilter;
   onFilterChange?: (filter: QuestionPriorityFilter) => void;
 }
 
 export function QuestionsPanel({
   questions,
+  resolvedIds,
+  onToggleResolved,
   activeFilter,
   onFilterChange,
 }: QuestionsPanelProps) {
   const [internalFilter, setInternalFilter] =
     useState<QuestionPriorityFilter>("all");
+  const [internalResolved, setInternalResolved] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
   const filter = activeFilter ?? internalFilter;
   const setFilter = onFilterChange ?? setInternalFilter;
+  const resolved = resolvedIds ?? internalResolved;
 
-  const sortedQuestions = useMemo(
+  function toggleResolved(id: string) {
+    if (onToggleResolved) {
+      onToggleResolved(id);
+      return;
+    }
+    setInternalResolved((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const annotatedQuestions = useMemo(
     () =>
-      [...questions].sort(
-        (a, b) =>
-          PRIORITY_META[a.priority].order - PRIORITY_META[b.priority].order,
-      ),
-    [questions],
+      questions
+        .map((question) => ({
+          question,
+          tier: getBlockingPriority(question),
+        }))
+        .sort((a, b) => {
+          const aResolved = resolved.has(a.question.id) ? 1 : 0;
+          const bResolved = resolved.has(b.question.id) ? 1 : 0;
+          if (aResolved !== bResolved) return aResolved - bResolved;
+          return (
+            BLOCKING_PRIORITY_META[a.tier].order -
+            BLOCKING_PRIORITY_META[b.tier].order
+          );
+        }),
+    [questions, resolved],
   );
 
-  const counts = useMemo(() => {
-    const result = { all: questions.length, high: 0, medium: 0, low: 0 };
-    for (const item of questions) {
-      result[item.priority] += 1;
-    }
-    return result;
-  }, [questions]);
+  const summary = useMemo(
+    () => getQuestionPrioritySummary(questions, resolved),
+    [questions, resolved],
+  );
 
   const filteredQuestions = useMemo(() => {
-    if (filter === "all") return sortedQuestions;
-    return sortedQuestions.filter((item) => item.priority === filter);
-  }, [filter, sortedQuestions]);
+    if (filter === "all") return annotatedQuestions;
+    if (filter === "unresolved") {
+      return annotatedQuestions.filter((item) => !resolved.has(item.question.id));
+    }
+    return annotatedQuestions.filter((item) => item.tier === filter);
+  }, [annotatedQuestions, filter, resolved]);
 
   const allQuestionsText = useMemo(
-    () => formatQuestionsForClient(sortedQuestions),
-    [sortedQuestions],
+    () => formatQuestionsForClient(questions, resolved),
+    [questions, resolved],
   );
 
-  if (sortedQuestions.length === 0) {
+  if (questions.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle/50 px-5 py-10 text-center">
         <p className="text-sm font-medium text-ink">
           No client questions generated
         </p>
         <p className="mt-1 text-xs text-ink-muted">
-          Prioritised clarification questions will appear here ready to send to
-          the client.
+          Prioritised clarification questions (P1 / P2 / P3) will appear here
+          ready to send to the client.
         </p>
       </div>
     );
@@ -79,24 +111,81 @@ export function QuestionsPanel({
     value: QuestionPriorityFilter;
     label: string;
     count: number;
+    title?: string;
   }> = [
-    { value: "all", label: "All", count: counts.all },
-    { value: "high", label: "High", count: counts.high },
-    { value: "medium", label: "Medium", count: counts.medium },
-    { value: "low", label: "Low", count: counts.low },
+    { value: "all", label: "All", count: summary.total },
+    ...BLOCKING_PRIORITY_ORDER.map((tier) => ({
+      value: tier,
+      label: tier,
+      count: summary.byTier[tier],
+      title: `${BLOCKING_PRIORITY_META[tier].label}: ${BLOCKING_PRIORITY_META[tier].definition}`,
+    })),
+    {
+      value: "unresolved",
+      label: "Unanswered",
+      count: summary.unanswered,
+    },
   ];
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-ink-secondary">
-        Prioritised and written for non-technical clients so you can send them
-        directly before kickoff.
-      </p>
+      {/* Open-decision & blocking-priority summary */}
+      <div className="grid gap-3 rounded-xl border border-border bg-canvas/70 p-4 sm:grid-cols-3">
+        <div>
+          <p className="text-[11px] font-medium text-ink-muted">
+            Unanswered questions
+          </p>
+          <p className="mt-0.5 text-2xl font-semibold tabular-nums text-ink">
+            {summary.unanswered}
+            <span className="ml-1.5 text-xs font-normal text-ink-muted">
+              of {summary.total}
+            </span>
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium text-ink-muted">
+            P1 blocking decisions
+          </p>
+          <p
+            className={cn(
+              "mt-0.5 text-2xl font-semibold tabular-nums",
+              summary.unansweredByTier.P1 > 0
+                ? "text-missing-ink"
+                : "text-confirmed-ink",
+            )}
+          >
+            {summary.unansweredByTier.P1}
+            <span className="ml-1.5 text-xs font-normal text-ink-muted">
+              {summary.unansweredByTier.P1 === 0
+                ? "clear to start"
+                : "open blockers"}
+            </span>
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium text-ink-muted">Resolved</p>
+          <p className="mt-0.5 text-2xl font-semibold tabular-nums text-confirmed-ink">
+            {summary.resolved}
+          </p>
+        </div>
+      </div>
+
+      {/* Concise P1 / P2 / P3 legend */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-ink-muted">
+        {BLOCKING_PRIORITY_ORDER.map((tier) => (
+          <span key={tier} className="inline-flex items-center gap-1.5">
+            <strong className="font-mono font-semibold text-ink-secondary">
+              {tier}
+            </strong>
+            <span>{BLOCKING_PRIORITY_META[tier].shortLabel}</span>
+          </span>
+        ))}
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="group"
-          aria-label="Filter questions by priority"
+          aria-label="Filter questions by blocking priority"
           className="inline-flex flex-wrap gap-1.5 rounded-lg border border-border bg-surface-subtle p-1"
         >
           {filterOptions.map((option) => {
@@ -105,12 +194,13 @@ export function QuestionsPanel({
               <button
                 key={option.value}
                 type="button"
+                title={option.title}
                 onClick={() => setFilter(option.value)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-highlight/50",
                   active
-                    ? "bg-accent/25 text-white shadow-[0_0_12px_-2px_rgba(110,107,255,0.45)] ring-1 ring-accent-border"
+                    ? "bg-accent/45 text-white shadow-[var(--shadow-pill-glow)] ring-1 ring-accent-border"
                     : "text-ink-secondary hover:text-ink",
                 )}
               >
@@ -133,39 +223,76 @@ export function QuestionsPanel({
       {filteredQuestions.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border-strong bg-surface-subtle/50 px-5 py-8 text-center">
           <p className="text-sm font-medium text-ink">
-            No {filter}-priority questions listed
+            {filter === "unresolved"
+              ? "All clarification questions are marked resolved"
+              : `No ${filter} questions listed`}
           </p>
         </div>
       ) : (
         <ol className="space-y-3">
-          {filteredQuestions.map((item, index) => {
-            const priority = PRIORITY_META[item.priority];
+          {filteredQuestions.map(({ question: item, tier }, index) => {
+            const meta = BLOCKING_PRIORITY_META[tier];
+            const isResolved = resolved.has(item.id);
 
             return (
               <li
                 key={item.id}
-                className="rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong sm:p-5"
+                className={cn(
+                  "rounded-xl border p-4 transition-colors sm:p-5",
+                  isResolved
+                    ? "border-confirmed-border/60 bg-confirmed-bg/15 opacity-80"
+                    : "border-border bg-surface hover:border-border-strong",
+                )}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-surface-subtle font-mono text-[11px] font-medium tabular-nums text-ink-secondary">
                       {index + 1}
                     </span>
-                    <Badge tone={priority.tone}>{priority.label}</Badge>
+                    <Badge tone={isResolved ? "confirmed" : meta.tone}>
+                      {isResolved ? `${tier} · Resolved` : meta.label}
+                    </Badge>
                     <span className="text-xs font-medium text-ink-muted">
                       {item.relatedTopic}
                     </span>
                   </div>
 
-                  <CopyButton
-                    text={item.question}
-                    label="Copy"
-                    copiedLabel="Copied"
-                    variant="ghost"
-                    size="sm"
-                    ariaLabel={`Copy question ${index + 1}`}
-                    className="h-7 px-2 text-[11px] text-ink-muted hover:text-ink"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => toggleResolved(item.id)}
+                      aria-pressed={isResolved}
+                      aria-label={
+                        isResolved
+                          ? `Reopen question ${index + 1}`
+                          : `Mark question ${index + 1} as resolved`
+                      }
+                      className={cn(
+                        "h-7 px-2 text-[11px]",
+                        isResolved
+                          ? "text-confirmed-ink hover:text-ink"
+                          : "text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      {isResolved ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Circle className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>{isResolved ? "Resolved" : "Mark resolved"}</span>
+                    </Button>
+
+                    <CopyButton
+                      text={`[${tier} · ${meta.shortLabel}] ${item.question}`}
+                      label="Copy"
+                      copiedLabel="Copied"
+                      variant="ghost"
+                      size="sm"
+                      ariaLabel={`Copy question ${index + 1}`}
+                      className="h-7 px-2 text-[11px] text-ink-muted hover:text-ink"
+                    />
+                  </div>
                 </div>
 
                 <p className="mt-3 text-[15px] font-medium leading-relaxed text-ink">
@@ -173,10 +300,15 @@ export function QuestionsPanel({
                 </p>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                   <span className="font-medium text-ink-secondary">
-                    Context:
+                    Why it matters:
                   </span>{" "}
                   {item.context}
                 </p>
+                {!isResolved && (
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    {meta.definition}
+                  </p>
+                )}
               </li>
             );
           })}

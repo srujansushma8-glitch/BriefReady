@@ -5,6 +5,7 @@ import type {
   RequirementItem,
   RequirementStatus,
 } from "@/lib/schemas/brief";
+import { findExactQuoteMatch } from "@/lib/utils/quote-match";
 
 /**
  * Deterministic evidence verification metadata.
@@ -41,7 +42,7 @@ const BENIGN_NEGATION_IDIOM_PATTERN =
   /\b(?:without\s+(?:leaving|reloading|refreshing|losing|missing|waiting|delay|delays|hassle|friction|errors?|downtime|manual(?:ly)?|needing to (?:call|email|visit|refresh|reload))|no\s+(?:minimum(?:\s+(?:order|spend|quantity))?|extra\s+(?:costs?|fees?|charges?)|hidden\s+(?:costs?|fees?|charges?)|delays?|downtime|manual\s+(?:entry|tracking|work)|obligation)|not\s+only)\b/gi;
 
 const UNCERTAINTY_PATTERN =
-  /\b(?:maybe|perhaps|possibly|probably|hopefully|ideally|might|would be nice|nice to have|if possible|if budget allows|if time allows|if we can|if needed|not sure|unsure|uncertain|tbd|tba|to be decided|to be confirmed|to be determined|eventually|later on|sometime|somewhere around|roughly|approximately|approx\.?|kind of|sort of|thinking about|considering|exploring|we'll see|well see|up to you|whatever works|something like|or something|i think|we think|i guess|we guess|assuming|pending|possibly later|maybe later|not decided|still deciding|open to|could\s+(?:possibly|maybe|potentially|perhaps|later|add|include)|we\s+could\s+(?:add|include|also|later|maybe|possibly|consider|try))\b|\baround\s+(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*)?\d/i;
+  /\b(?:maybe|perhaps|possibly|probably|hopefully|ideally|might|potentially|tentative(?:ly)?|would be nice|would love to|nice to have|if possible|if budget allows|if time allows|if we can|if needed|not sure|unsure|uncertain|tbd|tba|to be decided|to be confirmed|to be determined|eventually|later on|sometime|somewhere around|roughly|approximately|approx\.?|kind of|sort of|thinking about|considering|exploring|we'll see|well see|up to you|whatever works|something like|or something|i think|we think|i guess|we guess|assuming|pending|possibly later|maybe later|not decided|still deciding|open to|could\s+(?:possibly|maybe|potentially|perhaps|later|add|include)|we\s+could\s+(?:add|include|also|later|maybe|possibly|consider|try))\b|\baround\s+(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*)?\d/i;
 
 const BUDGET_CONTEXT_PATTERN =
   /\b(?:budget|cost|costs|price|pricing|spend|funding|estimate|inr|usd|eur|gbp|rs\.?)\b|₹|\$|€|£/i;
@@ -50,7 +51,7 @@ const BUDGET_RANGE_PATTERN =
   /(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*|eur\s*|gbp\s*)?\d[\d,.]*\s*[kKmMlL]?\s*(?:[-–—]|\bto\b)\s*(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*|eur\s*|gbp\s*)?\d[\d,.]*\s*[kKmMlL]?/i;
 
 const CONDITIONAL_PATTERN =
-  /\b(?:if possible|if needed|if required|if budget allows|if time allows|unless|depending on|subject to|provided that|in case|phase\s*(?:2|two|ii)|future phase|later phase|version\s*2|v2\b)\b/i;
+  /\b(?:if possible|if needed|if required|if budget allows|if time allows|unless|depending on|subject to|provided that|in case|in the future|down the road|someday|post[- ]launch|next\s+(?:version|release|phase)|future\s+(?:phase|release|version|update|updates|enhancement|enhancements|roadmap|iteration)|phase\s*(?:2|two|ii)|later phase|version\s*2|v2\b)\b/i;
 
 const CONTRAST_BOUNDARY_REGEX = /\b(?:but|however|although|though)\b/i;
 
@@ -130,30 +131,25 @@ const EXPLICIT_PAYMENT_REQUEST_PATTERN =
 /**
  * Checks whether `quote` appears as an exact, non-empty verbatim substring
  * in `originalRequest`. Leading/trailing whitespace added by the model is
- * trimmed before matching, but internal characters, casing, and punctuation
- * must match identically. Ellipsis-spliced or paraphrased quotes are rejected.
+ * trimmed before matching; pure casing differences return the exact original
+ * slice from `originalRequest`. Ellipsis-spliced or paraphrased quotes are rejected.
  */
 export function findExactQuote(
   originalRequest: string,
   quote: string | null,
 ): string | null {
-  if (quote === null) return null;
-  const trimmed = quote.trim();
-  if (trimmed.length === 0) return null;
-  if (originalRequest.includes(trimmed)) return trimmed;
+  return findExactQuoteMatch(originalRequest, quote)?.quote ?? null;
+}
 
-  // Allow pure casing differences only, always returning the exact verbatim slice
-  // from `originalRequest` (never the model's recased string).
-  const lowerOriginal = originalRequest.toLowerCase();
-  const lowerTrimmed = trimmed.toLowerCase();
-  const caseInsensitiveIdx = lowerOriginal.indexOf(lowerTrimmed);
-  if (caseInsensitiveIdx >= 0) {
-    return originalRequest.slice(
-      caseInsensitiveIdx,
-      caseInsensitiveIdx + trimmed.length,
-    );
-  }
-  return null;
+/**
+ * Returns the exact verbatim slice and character offsets (`start`, `end`) for
+ * a verified quote inside `originalRequest`, or `null` if unmatched.
+ */
+export function findQuotePosition(
+  originalRequest: string,
+  quote: string | null,
+) {
+  return findExactQuoteMatch(originalRequest, quote);
 }
 
 const ELLIPSIS_PATTERN = /\.{3}|…/;
@@ -322,6 +318,8 @@ function scrubInferredCurrencyAmounts(
   return { text: updated, flaggedCount };
 }
 
+const DESIGN_PREFERENCE_FRAMING_PATTERN = /\bpreferences?\b/i;
+
 function isStandaloneVagueDesign(
   category: string,
   title: string,
@@ -329,6 +327,16 @@ function isStandaloneVagueDesign(
   flags: QuoteContextFlags,
 ): boolean {
   if (!flags.isVagueDesignOnly) return false;
+  // Explicitly framed preferences (e.g. "Design Preference: simple and clean interface")
+  // stay Confirmed when backed by an exact non-negated, non-hedged verbatim quote.
+  if (
+    DESIGN_PREFERENCE_FRAMING_PATTERN.test(`${category} ${title}`) &&
+    !flags.hasNegation &&
+    !flags.hasUncertainty &&
+    !flags.hasConditional
+  ) {
+    return false;
+  }
   return (
     DESIGN_CATEGORY_OR_TITLE_PATTERN.test(`${category} ${title}`) ||
     quote.trim().split(/\s+/).length <= 3
@@ -347,24 +355,131 @@ function extractTitleContentTokens(title: string): string[] {
 }
 
 /**
+ * Extracts the shortest contiguous verbatim span from a sentence that covers
+ * all matched title content tokens (e.g. `"manage products and orders"` for
+ * `"Manage orders"` in `"The admin should be able to manage products and orders."`),
+ * while preserving exact substring validity (`originalRequest.includes(span) === true`).
+ */
+function findMinimalCoordinatedSpan(
+  sentence: string,
+  contentTokens: readonly string[],
+): string | null {
+  const tokenRegex = /[a-z0-9]+/gi;
+  const wordPositions: Array<{ word: string; start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = tokenRegex.exec(sentence)) !== null) {
+    wordPositions.push({
+      word: m[0].toLowerCase(),
+      start: m.index,
+      end: m.index + m[0].length,
+    });
+  }
+
+  const matchedStarts: number[] = [];
+  const matchedEnds: number[] = [];
+
+  for (const token of contentTokens) {
+    let found = false;
+    for (const wp of wordPositions) {
+      if (clauseContainsTitleToken(wp.word, token)) {
+        matchedStarts.push(wp.start);
+        matchedEnds.push(wp.end);
+        found = true;
+        break;
+      }
+    }
+    if (!found) return null;
+  }
+
+  if (matchedStarts.length === 0) return null;
+  const start = Math.min(...matchedStarts);
+  const end = Math.max(...matchedEnds);
+  // Reject spans that cross far beyond a single coordinated verb phrase (> 80 chars).
+  if (end - start > 80) return null;
+  return sentence.slice(start, end);
+}
+
+/**
+ * Detects whether a specific target token inside a coordinated span is locally
+ * negated (e.g. `"manage products, not orders"` negates `"orders"`, not `"products"`).
+ */
+function hasTokenSpecificNegation(
+  originalRequest: string,
+  span: string,
+  itemTitle: string,
+): boolean {
+  const spanIdx = originalRequest.indexOf(span);
+  if (spanIdx < 0) return false;
+  const tokens = extractTitleContentTokens(itemTitle);
+  if (tokens.length === 0) return false;
+
+  const targetToken = tokens[tokens.length - 1];
+  const tokenRegex = /[a-z0-9]+/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRegex.exec(span)) !== null) {
+    if (!clauseContainsTitleToken(m[0].toLowerCase(), targetToken)) continue;
+    const beforeInSpan = span.slice(0, m.index);
+    const localSeg = beforeInSpan.split(/[,;]/).pop() ?? "";
+    if (localSeg.trim().length > 0 && hasNegationInText(localSeg)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Safely recovers an exact verbatim phrase or sentence from `originalRequest`
- * when the model omitted `sourceQuote` (null) or spliced a coordinated list
- * with an ellipsis:
- * 1. Exact ellipsis-segment match (never splicing quotes together).
- * 2. Exact verbatim substring match on the cleaned 2+ word title phrase.
- * 3. Strict clause/sentence match where ALL meaningful title content tokens
- *    (including unstated-channel words like "sms"/"email"/"push") literally
- *    appear as whole words in the SAME verbatim clause/sentence.
+ * when the model omitted `sourceQuote` (null), spliced a coordinated list
+ * with an ellipsis, or dropped intervening nouns in a coordinated verb phrase
+ * (e.g. `"manage orders"` from `"manage products and orders"`).
  *
- * Always returns an exact substring from `originalRequest`. Never fabricates
- * words or overrides genuinely fabricated non-ellipsis quotes.
+ * Always returns an exact contiguous substring from `originalRequest`.
+ * Never fabricates words or accepts quotes containing ungrounded tokens.
  */
 function recoverVerbatimTitleQuote(
   originalRequest: string,
   itemTitle: string,
   rawQuote: string | null,
 ): string | null {
-  if (rawQuote !== null && rawQuote.trim().length > 0 && !ELLIPSIS_PATTERN.test(rawQuote)) {
+  const hasNonEllipsisQuote =
+    rawQuote !== null &&
+    rawQuote.trim().length > 0 &&
+    !ELLIPSIS_PATTERN.test(rawQuote);
+
+  // If the model provided a non-ellipsis quote that failed exact matching,
+  // allow coordinated-verb recovery ONLY when every single content token of BOTH
+  // the quote and the title literally exists inside the SAME single coordinated
+  // sentence clause (never allowing fabricated/paraphrased words).
+  if (hasNonEllipsisQuote) {
+    const rawQuoteTokens = extractTitleContentTokens(rawQuote);
+    const titleTokens = extractTitleContentTokens(itemTitle);
+    const requiredTokens = Array.from(
+      new Set([...rawQuoteTokens, ...titleTokens]),
+    );
+    if (
+      rawQuoteTokens.length === 0 ||
+      rawQuoteTokens.length > 4 ||
+      requiredTokens.length < 2
+    ) {
+      return null;
+    }
+
+    const sentences = originalRequest.split(/[.!?\n]+/);
+    for (const rawSentence of sentences) {
+      const sentence = rawSentence.trim();
+      if (!sentence || !originalRequest.includes(sentence)) continue;
+      // Must be a genuine coordination sentence (contains "and"/"or"/",").
+      if (!/\b(?:and|or)\b|,/i.test(sentence)) continue;
+      const lowerSentence = sentence.toLowerCase();
+      const allQuoteTokensInSentence = rawQuoteTokens.every((t) =>
+        clauseContainsTitleToken(lowerSentence, t),
+      );
+      if (!allQuoteTokensInSentence) continue;
+      const span = findMinimalCoordinatedSpan(sentence, rawQuoteTokens);
+      if (span && originalRequest.includes(span)) {
+        return span;
+      }
+    }
     return null;
   }
 
@@ -404,9 +519,7 @@ function recoverVerbatimTitleQuote(
   }
 
   // 3. Strict whole-word clause/sentence containment: EVERY meaningful title token
-  //    must literally appear in the same verbatim clause or sentence (e.g.
-  //    "Confirmation Notifications" or "Appointment notifications" in
-  //    "The platform should send appointment confirmation notifications.").
+  //    must literally appear in the same verbatim clause or sentence.
   const contentTokens = extractTitleContentTokens(cleanedTitle);
   if (contentTokens.length === 0) return null;
 
@@ -426,6 +539,14 @@ function recoverVerbatimTitleQuote(
       clauseContainsTitleToken(lowerCandidate, token),
     );
     if (allTokensPresent) {
+      // Prefer the minimal exact coordinated span when available (e.g.
+      // "manage products and orders" rather than the full sentence).
+      if (contentTokens.length >= 2 && /\b(?:and|or)\b|,/i.test(candidate)) {
+        const minimal = findMinimalCoordinatedSpan(candidate, contentTokens);
+        if (minimal && originalRequest.includes(minimal)) {
+          return minimal;
+        }
+      }
       return candidate;
     }
   }
@@ -764,6 +885,9 @@ export function inspectQuoteContext(
     });
   }
 
+  const HEDGE_BOUNDARY_AFTER_REGEX =
+    /\b(?:but|however|although|though)\b|\b(?:and|or)\s+(?:maybe|perhaps|possibly|might|probably|ideally|we\s+could|could\s+later|if\s+possible|if\s+budget\s+allows)\b/i;
+
   if (!hasUncertainty && occurrences.length > 0) {
     hasUncertainty = occurrences.every((idx) => {
       const { before, after } = extractLocalWindow(
@@ -773,7 +897,11 @@ export function inspectQuoteContext(
         55,
         45,
       );
-      return UNCERTAINTY_PATTERN.test(before + verifiedQuote + after);
+      const localBefore = getLocalClauseBefore(before);
+      const contrastAfterIdx = after.search(HEDGE_BOUNDARY_AFTER_REGEX);
+      const localAfter =
+        contrastAfterIdx >= 0 ? after.slice(0, contrastAfterIdx) : after;
+      return UNCERTAINTY_PATTERN.test(localBefore + verifiedQuote + localAfter);
     });
   }
 
@@ -786,13 +914,122 @@ export function inspectQuoteContext(
         55,
         45,
       );
-      return CONDITIONAL_PATTERN.test(before + verifiedQuote + after);
+      const localBefore = getLocalClauseBefore(before);
+      const contrastAfterIdx = after.search(HEDGE_BOUNDARY_AFTER_REGEX);
+      const localAfter =
+        contrastAfterIdx >= 0 ? after.slice(0, contrastAfterIdx) : after;
+      return CONDITIONAL_PATTERN.test(localBefore + verifiedQuote + localAfter);
     });
   }
 
   const isVagueDesignOnly =
     findVagueDesignMatch(verifiedQuote) !== null &&
     !CONCRETE_SPEC_PATTERN.test(verifiedQuote);
+
+  return {
+    hasNegation,
+    hasUncertainty,
+    hasConditional,
+    isVagueDesignOnly,
+  };
+}
+
+/**
+ * Sentence- and subject-aware wrapper around `inspectQuoteContext` for cases
+ * where a verified quote spans multiple sentences (for example:
+ * `"pay online using UPI and debit or credit cards. Cash on delivery is not required."`).
+ *
+ * Negation/uncertainty in an unrelated sentence does NOT downgrade a positive
+ * proposition whose own matching sentence is clean, affirmative, and unambiguous.
+ * Single-sentence quotes always run the strict `inspectQuoteContext` check unchanged.
+ */
+export function inspectSentenceScopedContext(
+  sourceText: string,
+  verifiedQuote: string,
+  subjectText: string,
+): QuoteContextFlags {
+  const sentences = verifiedQuote
+    .split(/[.!?;\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 4);
+
+  const INTRA_SENTENCE_CONTRAST_SPLIT =
+    /(?:,\s*|\s+—\s+|\s+-\s+)(?=(?:not|no|without|rather than|instead of|but not|and not)\b)|\s+(?=(?:rather than|instead of)\b)/i;
+
+  const segments =
+    sentences.length >= 2
+      ? sentences
+      : verifiedQuote
+          .split(INTRA_SENTENCE_CONTRAST_SPLIT)
+          .map((s) => s.trim().replace(/^[,;:\s]+|[,;:\s]+$/g, ""))
+          .filter((s) => s.length >= 4);
+
+  if (segments.length < 2) {
+    return inspectQuoteContext(sourceText, verifiedQuote);
+  }
+
+  const subjectTokens = extractTitleContentTokens(subjectText).filter(
+    (t) =>
+      t !== "notes" &&
+      t !== "summary" &&
+      t !== "executive" &&
+      t !== "constraints" &&
+      t !== "technical" &&
+      t !== "scope" &&
+      t !== "target" &&
+      t !== "audience" &&
+      t !== "update" &&
+      t !== "confirm" &&
+      t !== "confirmation",
+  );
+
+  if (subjectTokens.length === 0) {
+    return inspectQuoteContext(sourceText, verifiedQuote);
+  }
+
+  const scored = segments
+    .map((sentence) => {
+      const lower = sentence.toLowerCase();
+      let score = 0;
+      for (const token of subjectTokens) {
+        if (clauseContainsTitleToken(lower, token)) score += 1;
+      }
+      return { sentence, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (scored.length === 0) {
+    return inspectQuoteContext(sourceText, verifiedQuote);
+  }
+
+  const topScore = scored[0].score;
+  const relevantSentences = scored
+    .filter((entry) => entry.score === topScore)
+    .map((entry) => entry.sentence);
+
+  let hasNegation = false;
+  let hasUncertainty = false;
+  let hasConditional = false;
+  let isVagueDesignOnly = true;
+
+  for (const relSentence of relevantSentences) {
+    const flags =
+      sentences.length >= 2
+        ? inspectQuoteContext(sourceText, relSentence)
+        : {
+            hasNegation: hasNegationInText(relSentence),
+            hasUncertainty: UNCERTAINTY_PATTERN.test(relSentence),
+            hasConditional: CONDITIONAL_PATTERN.test(relSentence),
+            isVagueDesignOnly:
+              findVagueDesignMatch(relSentence) !== null &&
+              !CONCRETE_SPEC_PATTERN.test(relSentence),
+          };
+    hasNegation = hasNegation || flags.hasNegation;
+    hasUncertainty = hasUncertainty || flags.hasUncertainty;
+    hasConditional = hasConditional || flags.hasConditional;
+    isVagueDesignOnly = isVagueDesignOnly && flags.isVagueDesignOnly;
+  }
 
   return {
     hasNegation,
@@ -899,6 +1136,11 @@ function verifyRequirementItem(
     );
     if (recovered) {
       const recoveredFlags = inspectQuoteContext(originalRequest, recovered);
+      const recoveredTokenNegated = hasTokenSpecificNegation(
+        originalRequest,
+        recovered,
+        item.title,
+      );
       const isApproxBudget = isApproximateBudgetRange(
         `${item.category} ${item.title} ${item.description} ${recovered}`,
       );
@@ -916,6 +1158,7 @@ function verifyRequirementItem(
       exactQuote = recovered;
       if (
         !recoveredFlags.hasNegation &&
+        !recoveredTokenNegated &&
         !recoveredFlags.hasUncertainty &&
         !recoveredFlags.hasConditional &&
         !isApproxBudget &&
@@ -940,8 +1183,13 @@ function verifyRequirementItem(
       );
     } else {
       const flags = inspectQuoteContext(originalRequest, exactQuote);
+      const tokenNegated = hasTokenSpecificNegation(
+        originalRequest,
+        exactQuote,
+        item.title,
+      );
 
-      if (flags.hasNegation) {
+      if (flags.hasNegation || tokenNegated) {
         nextStatus = "unclear";
         summary.negationFlags += 1;
         reasons.push(
@@ -983,6 +1231,13 @@ function verifyRequirementItem(
         nextStatus = "unclear";
         reasons.push(
           "Downgraded from Confirmed to Unclear: subjective design terms require concrete references or acceptance criteria.",
+        );
+      } else if (
+        flags.isVagueDesignOnly &&
+        DESIGN_PREFERENCE_FRAMING_PATTERN.test(`${item.category} ${item.title}`)
+      ) {
+        reasons.push(
+          "Confirmed as an explicitly stated preference; concrete visual references remain helpful to refine acceptance criteria.",
         );
       }
     }
@@ -1057,6 +1312,19 @@ function verifyRequirementItem(
       nextStatus = "unclear";
       reasons.push(
         "Downgraded from Confirmed to Unclear: deadline specifies a date without a calendar year.",
+      );
+    } else if (
+      nextStatus === "confirmed" &&
+      exactQuote !== null &&
+      TIMELINE_CONTEXT_PATTERN.test(`${item.category} ${item.title}`) &&
+      /\b(?:flexible|no hard deadline|no fixed deadline|open[- ]ended)\b/i.test(
+        exactQuote,
+      )
+    ) {
+      nextStatus = "unclear";
+      summary.uncertaintyFlags += 1;
+      reasons.push(
+        "Downgraded from Confirmed to Unclear: timeline is explicitly stated as flexible rather than a firm commitment.",
       );
     }
   }

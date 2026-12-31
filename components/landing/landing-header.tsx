@@ -23,7 +23,7 @@ export function LandingHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-white/[0.06] bg-[#03040a]/55 backdrop-blur-xl transition-colors">
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-border bg-surface-header backdrop-blur-xl transition-colors">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -72,7 +72,7 @@ export function LandingHeader({
       {mobileMenuOpen && (
         <div
           id="mobile-landing-menu"
-          className="animate-panel-enter border-t border-white/[0.08] bg-[#060714]/95 px-4 pb-5 pt-3 backdrop-blur-xl md:hidden"
+          className="animate-panel-enter border-t border-border bg-surface/95 px-4 pb-5 pt-3 backdrop-blur-xl md:hidden"
         >
           <nav
             aria-label="Mobile navigation"
